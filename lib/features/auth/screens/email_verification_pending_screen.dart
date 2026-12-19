@@ -4,9 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../models/onboarding_data.dart';
 import '../services/auth_service.dart';
 import '../widgets/primary_auth_button.dart';
-import '../models/onboarding_data.dart';
+import 'login_screen.dart';
 
 class EmailVerificationPendingScreen extends StatefulWidget {
   const EmailVerificationPendingScreen({
@@ -38,6 +39,7 @@ class _EmailVerificationPendingScreenState
 
   late final AuthService _authService = widget.authService ?? AuthService();
   StreamSubscription<AuthState>? _authSubscription;
+  late final AppLifecycleListener _lifecycle;
   Timer? _cooldownTimer;
   bool _isChecking = false;
   bool _isResending = false;
@@ -46,6 +48,9 @@ class _EmailVerificationPendingScreenState
   @override
   void initState() {
     super.initState();
+    _lifecycle = AppLifecycleListener(
+      onResume: () => _checkConfirmed(silent: true),
+    );
     final message = widget.initialMessage;
     if (message != null && message.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -66,48 +71,31 @@ class _EmailVerificationPendingScreenState
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     _authSubscription?.cancel();
     _cooldownTimer?.cancel();
     super.dispose();
   }
 
   Future<void> _checkConfirmed({bool silent = false}) async {
-    if (_isChecking) return;
+    if (_isChecking || ModalRoute.of(context)?.isCurrent == false) return;
     setState(() => _isChecking = true);
     try {
-      final session = _authService.getCurrentSession();
-
-      // Без активной сессии обновлять и перезапрашивать нечего: подтверждение
-      // в другом окне не попадает в это окно автоматически.
-      if (session == null) {
-        if (!silent && mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text(
-                'Откройте ссылку из письма — подтверждение произойдёт '
-                'автоматически. Если письмо открыто на другом устройстве, '
-                'войдите в приложение заново.',
-              ),
-            ),
-          );
-        }
-        return;
-      }
-
-      await _authService.refreshSession();
-      final user = await _authService.reloadUser();
-
-      if (user?.emailConfirmedAt != null) {
+      final confirmed = await _authService.checkEmailConfirmation(widget.email);
+      if (!mounted || ModalRoute.of(context)?.isCurrent == false) return;
+      if (confirmed) {
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
         widget.onConfirmed?.call();
         return;
       }
-
-      if (!silent && mounted) {
+      if (!silent) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Email ещё не подтверждён. Откройте ссылку в письме и попробуйте снова.',
+          SnackBar(
+            content: const Text(
+              'Если вы уже подтвердили почту в другом браузере или на '
+              'другом устройстве, войдите с паролем.',
             ),
+            action: SnackBarAction(label: 'Войти', onPressed: _openLogin),
           ),
         );
       }
@@ -120,6 +108,17 @@ class _EmailVerificationPendingScreenState
     } finally {
       if (mounted) setState(() => _isChecking = false);
     }
+  }
+
+  void _openLogin() {
+    if (!mounted) return;
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => LoginScreen(
+        initialEmail: widget.email,
+        onboardingData: widget.onboardingData,
+        authService: _authService,
+      ),
+    ));
   }
 
   Future<void> _resend() async {
@@ -175,8 +174,9 @@ class _EmailVerificationPendingScreenState
 
   @override
   Widget build(BuildContext context) {
-    final canResend =
-        !_isResending && _resendSecondsLeft == 0 && widget.email.trim().isNotEmpty;
+    final canResend = !_isResending &&
+        _resendSecondsLeft == 0 &&
+        widget.email.trim().isNotEmpty;
     return Scaffold(
       body: SafeArea(
         child: Padding(

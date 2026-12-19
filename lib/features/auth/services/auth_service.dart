@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/supabase/supabase_client_provider.dart';
@@ -34,11 +36,15 @@ class AuthService {
   AuthService({
     ProfileService? profileService,
     PendingRegistrationStore? pendingStore,
+    LocalStorage? sessionStorage,
   })  : _profileService = profileService ?? const ProfileService(),
-        _pendingStore = pendingStore ?? const PendingRegistrationStore();
+        _pendingStore = pendingStore ?? const PendingRegistrationStore(),
+        _sessionStorage =
+            sessionStorage ?? SupabaseClientProvider.sessionStorage;
 
   final ProfileService _profileService;
   final PendingRegistrationStore _pendingStore;
+  final LocalStorage _sessionStorage;
 
   bool get isConfigured => SupabaseConfig.isConfigured;
 
@@ -363,13 +369,61 @@ class AuthService {
     return error;
   }
 
-  Future<User?> reloadUser() async {
-    final response = await SupabaseClientProvider.client.auth.getUser();
+  Future<User?> reloadUser([String? accessToken]) async {
+    final response =
+        await SupabaseClientProvider.client.auth.getUser(accessToken);
     return response.user;
   }
 
-  Future<void> refreshSession() async {
-    await SupabaseClientProvider.client.auth.refreshSession();
+  /// Событие входа из вкладки с письмом могло не дойти до этой вкладки.
+  Future<bool> checkEmailConfirmation(String email) async {
+    final expected = email.trim().toLowerCase();
+    bool matches(User user) =>
+        expected.isNotEmpty && user.email?.toLowerCase() == expected;
+
+    final current = getCurrentSession();
+    if (current != null) {
+      if (!matches(current.user)) return false;
+      if (!current.isExpired && current.user.emailConfirmedAt != null) {
+        return true;
+      }
+      await SupabaseClientProvider.client.auth.refreshSession();
+      final refreshed = getCurrentUser();
+      return refreshed != null &&
+          refreshed.id == current.user.id &&
+          matches(refreshed) &&
+          refreshed.emailConfirmedAt != null;
+    }
+
+    final saved = await _sessionStorage.accessToken();
+    if (saved == null) return false;
+    final Session? session;
+    try {
+      session = Session.fromJson(jsonDecode(saved));
+    } on FormatException {
+      return false;
+    } on TypeError {
+      return false;
+    }
+    if (session == null || !matches(session.user) || session.isExpired) {
+      return false;
+    }
+
+    // До публикации события входа проверяем владельца и подтверждение на сервере.
+    final user = await reloadUser(session.accessToken);
+    if (user == null ||
+        user.id != session.user.id ||
+        !matches(user) ||
+        user.emailConfirmedAt == null) {
+      return false;
+    }
+    if (await _sessionStorage.accessToken() != saved) return false;
+    if (getCurrentSession() == null) {
+      await SupabaseClientProvider.client.auth.recoverSession(
+        jsonEncode(session.copyWith(user: user)),
+      );
+    }
+    return getCurrentUser()?.id == user.id && isEmailConfirmed;
   }
 
   Future<void> updateEmail(String newEmail) async {
