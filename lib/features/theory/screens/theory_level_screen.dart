@@ -31,10 +31,7 @@ class TheoryLevelScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final lessons = catalog.lessons.where(showsOnTheoryList).toList()
-      ..sort((a, b) {
-        final byLevel = a.level.compareTo(b.level);
-        return byLevel != 0 ? byLevel : a.order.compareTo(b.order);
-      });
+      ..sort(Lesson.compareByCourseOrder);
     return ListView(
       padding: const EdgeInsets.all(24),
       children: [
@@ -48,7 +45,8 @@ class TheoryLevelScreen extends StatelessWidget {
               ?.copyWith(color: AppColors.textSecondary),
         ),
         const SizedBox(height: 16),
-        for (final lesson in lessons)
+        for (final (index, lesson) in lessons.indexed) ...[
+          if (index > 0) const SizedBox(height: 12),
           _LessonTile(
               lesson: lesson,
               catalog: catalog,
@@ -56,6 +54,7 @@ class TheoryLevelScreen extends StatelessWidget {
               needsReview: needsReview,
               onOpen: onOpen,
               onRepair: onRepair),
+        ],
       ],
     );
   }
