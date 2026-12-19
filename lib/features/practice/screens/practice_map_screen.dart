@@ -4,6 +4,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../coach/coach_layer.dart';
 import '../../curriculum/data/curriculum_asset_source.dart';
 import '../../curriculum/data/curriculum_catalog.dart';
+import '../../curriculum/models/lesson.dart';
 import '../../curriculum/models/practice_set.dart';
 import '../audio/practice_audio_player.dart';
 import '../audio/synthetic_practice_audio_player.dart';
@@ -79,8 +80,38 @@ class _MapBody extends StatelessWidget {
   final ProgressStore? progress;
   final Clock? clock;
 
+  List<({PracticeSet set, bool open, int order})> _entriesInUnlockOrder() {
+    final lessons = [...catalog.lessons]..sort(Lesson.compareByCourseOrder);
+    return catalog.practiceSets.map((set) {
+      final earlyIntervals = set.id == 'PR-03';
+      final minorDictation = set.id == 'PR-02';
+      final open = earlyIntervals ||
+          (minorDictation && pr02CanStart(isMastered)) ||
+          (set.mvpStatus.isMvp &&
+              isTrainerOpen(
+                  set: set, catalog: catalog, isMastered: isMastered));
+
+      // Порядок задаёт последний обязательный урок. Для PR-02 учитываем и L06-03 вне MVP.
+      final soon = !set.mvpStatus.isMvp && !minorDictation;
+      final order = earlyIntervals
+          ? -1
+          : soon
+              ? lessons.length
+              : lessons.lastIndexWhere((lesson) =>
+                  (lesson.mvpStatus.isMvp || minorDictation) &&
+                  set.openedByLessonIds.contains(lesson.id));
+      return (set: set, open: open, order: order);
+    }).toList()
+      ..sort((a, b) {
+        if (a.open != b.open) return a.open ? -1 : 1;
+        final byLesson = a.order.compareTo(b.order);
+        return byLesson != 0 ? byLesson : a.set.id.compareTo(b.set.id);
+      });
+  }
+
   @override
   Widget build(BuildContext context) {
+    final entries = _entriesInUnlockOrder();
     return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
@@ -93,15 +124,17 @@ class _MapBody extends StatelessWidget {
                   style: Theme.of(context).textTheme.displaySmall),
             ),
             const SizedBox(height: 16),
-            for (final set in catalog.practiceSets)
+            for (final (index, entry) in entries.indexed) ...[
+              if (index > 0) const SizedBox(height: 12),
               _PracticeCard(
-                set: set,
+                set: entry.set,
                 catalog: catalog,
-                isMastered: isMastered,
+                open: entry.open,
                 player: player,
                 progress: progress,
                 clock: clock,
               ),
+            ],
           ],
         ),
       ),
@@ -113,7 +146,7 @@ class _PracticeCard extends StatelessWidget {
   const _PracticeCard({
     required this.set,
     required this.catalog,
-    required this.isMastered,
+    required this.open,
     required this.player,
     required this.progress,
     required this.clock,
@@ -121,7 +154,7 @@ class _PracticeCard extends StatelessWidget {
 
   final PracticeSet set;
   final CurriculumCatalog catalog;
-  final bool Function(String competencyId) isMastered;
+  final bool open;
   final PracticeAudioPlayer? player;
   final ProgressStore? progress;
   final Clock? clock;
@@ -131,10 +164,6 @@ class _PracticeCard extends StatelessWidget {
     final earlyIntervals = set.id == 'PR-03';
     final minorDictation = set.id == 'PR-02';
     final scaleBuild = set.id == 'PR-05';
-    final open = earlyIntervals ||
-        (minorDictation && pr02CanStart(isMastered)) ||
-        (set.mvpStatus.isMvp &&
-            isTrainerOpen(set: set, catalog: catalog, isMastered: isMastered));
     final badge = minorDictation
         ? (open ? 'Открыто' : 'Закрыто')
         : !set.mvpStatus.isMvp

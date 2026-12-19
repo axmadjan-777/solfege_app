@@ -81,6 +81,11 @@ class Lesson {
     );
   }
 
+  static int compareByCourseOrder(Lesson a, Lesson b) {
+    final byLevel = a.level.compareTo(b.level);
+    return byLevel != 0 ? byLevel : a.order.compareTo(b.order);
+  }
+
   final String id;
   final String appSection;
   final String skillTrack;
