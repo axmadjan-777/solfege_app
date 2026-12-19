@@ -53,12 +53,15 @@ class _RegisterScreenState extends State<RegisterScreen> {
       if (!mounted) return;
 
       if (response.session == null) {
-        Navigator.of(context).pushAndRemoveUntil(
+        final navigator = Navigator.of(context);
+        final email = _emailController.text.trim();
+        navigator.pushAndRemoveUntil(
           MaterialPageRoute<void>(
             builder: (_) => EmailVerificationPendingScreen(
-              email: _emailController.text.trim(),
+              email: email,
               onboardingData: widget.onboardingData,
               authService: _authService,
+              onConfirmed: () => navigator.popUntil((route) => route.isFirst),
             ),
           ),
           (route) => route.isFirst,
