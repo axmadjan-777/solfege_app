@@ -7,6 +7,7 @@ import '../models/ai_chat_message.dart';
 import '../services/ai_chat_history.dart';
 import '../services/ai_chat_service.dart';
 import '../thinking_lines.dart';
+import 'answer_text.dart';
 
 class AiChatScreen extends StatefulWidget {
   const AiChatScreen({super.key, this.chatService, this.history});
@@ -414,7 +415,7 @@ class _MessageBubble extends StatelessWidget {
           border: isUser ? null : Border.all(color: AppColors.border),
         ),
         child: SelectableText(
-          message.text,
+          isUser ? message.text : answerText(message.text),
           style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                 color: isUser ? AppColors.textOnAccent : AppColors.textPrimary,
               ),
