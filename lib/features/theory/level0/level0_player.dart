@@ -26,10 +26,16 @@ class Level0Result {
 }
 
 class Level0Player extends StatefulWidget {
-  const Level0Player({super.key, required this.plan, required this.onFinished});
+  const Level0Player({
+    super.key,
+    required this.plan,
+    required this.onFinished,
+    this.summaryActions,
+  });
 
   final Level0Plan plan;
   final ValueChanged<Level0Result> onFinished;
+  final WidgetBuilder? summaryActions;
 
   @override
   State<Level0Player> createState() => _Level0PlayerState();
@@ -58,11 +64,18 @@ class _Level0PlayerState extends State<Level0Player> {
   }
 
   void _advance() {
+    if (_summary || (!_step!.isExplanation && _feedback == null)) return;
     final coach = CoachScope.maybeOf(context);
     coach?.note('read-on');
     coach?.note('confirm');
     if (_index + 1 >= widget.plan.steps.length) {
       setState(() => _summary = true);
+      widget.onFinished(Level0Result(
+        lessonId: widget.plan.lessonId,
+        correct: _correct,
+        total: _answered,
+        trainPracticeSetIds: widget.plan.trainPracticeSetIds,
+      ));
       return;
     }
     setState(() {
@@ -262,23 +275,11 @@ class _Level0PlayerState extends State<Level0Player> {
         const SizedBox(height: 8),
         Text('Верно $_correct из $_answered'),
         const SizedBox(height: 16),
-        Padding(
+        if (widget.summaryActions != null)
+          Padding(
             padding: const EdgeInsets.symmetric(horizontal: 24),
-            child: SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  onPressed: () {
-                    widget.onFinished(
-                      Level0Result(
-                        lessonId: widget.plan.lessonId,
-                        correct: _correct,
-                        total: _answered,
-                        trainPracticeSetIds: widget.plan.trainPracticeSetIds,
-                      ),
-                    );
-                  },
-                  child: const Text('Тренировать'),
-                ))),
+            child: widget.summaryActions!(context),
+          ),
       ],
     );
   }

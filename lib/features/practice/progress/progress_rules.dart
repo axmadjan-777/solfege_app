@@ -2,6 +2,7 @@ import '../../curriculum/data/curriculum_catalog.dart';
 import '../../curriculum/models/lesson.dart';
 import '../../curriculum/models/practice_set.dart';
 import '../trainers/error_queue.dart';
+import '../trainers/minor_degree_dictation.dart';
 import 'attempt.dart';
 
 /// Шаг `interval_days`: ошибка назад, успешный перенос вперёд.
@@ -198,4 +199,16 @@ bool isTrainerOpen({
     if (!isMastered(lesson.primaryCompetency)) return false;
   }
   return true;
+}
+
+/// Один и тот же доступ с карты практики и с экрана итога урока.
+bool canOpenPractice({
+  required PracticeSet set,
+  required CurriculumCatalog catalog,
+  required bool Function(String competencyId) isMastered,
+}) {
+  if (set.id == 'PR-03') return true;
+  if (set.id == 'PR-02') return pr02CanStart(isMastered);
+  return set.mvpStatus.isMvp &&
+      isTrainerOpen(set: set, catalog: catalog, isMastered: isMastered);
 }

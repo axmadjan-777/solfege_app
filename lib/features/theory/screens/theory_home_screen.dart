@@ -3,9 +3,12 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../curriculum/data/curriculum_asset_source.dart';
 import '../../curriculum/data/curriculum_catalog.dart';
+import '../../curriculum/models/lesson.dart';
 import '../../practice/audio/practice_audio_player.dart';
 import '../../practice/audio/synthetic_practice_audio_player.dart';
+import '../../practice/progress/attempt.dart';
 import '../../practice/progress/clock.dart';
+import '../../practice/progress/progress_rules.dart';
 import '../../practice/progress/practice_attempt.dart';
 import '../../practice/progress/progress_store.dart';
 import '../../practice/screens/error_queue_screen.dart';
@@ -108,10 +111,11 @@ class _Home extends StatelessWidget {
                   );
                 },
           onOpen: (lesson) {
+            final plan = Level0Plan.fromLesson(lesson);
             Navigator.of(context).push(
               MaterialPageRoute<void>(
                 builder: (_) => Level0Player(
-                  plan: Level0Plan.fromLesson(lesson),
+                  plan: plan,
                   onFinished: (result) {
                     if (progress != null) {
                       recordLessonResult(
@@ -122,19 +126,8 @@ class _Home extends StatelessWidget {
                         total: result.total,
                       );
                     }
-                    if (result.trainPracticeSetIds.isEmpty) return;
-                    Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => openPractice(
-                          setId: result.trainPracticeSetIds.first,
-                          player: player ?? SyntheticPracticeAudioPlayer(),
-                          catalog: catalog,
-                          progress: progress,
-                          clock: clock,
-                        ),
-                      ),
-                    );
                   },
+                  summaryActions: (context) => _nextStep(context, plan),
                 ),
               ),
             );
@@ -142,5 +135,69 @@ class _Home extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  Widget _nextStep(BuildContext context, Level0Plan plan) {
+    final linked = plan.trainPracticeSetIds.map(catalog.practiceSet);
+    final destination = linked
+        .where((set) =>
+            canOpenPractice(set: set, catalog: catalog, isMastered: isMastered))
+        .firstOrNull;
+    final status = progress?.snapshot(plan.primaryCompetency).status;
+    final skill = catalog.competency(plan.primaryCompetency);
+    final pending = linked
+        .where((set) => set.mvpStatus.isMvp || set.id == 'PR-02')
+        .firstOrNull;
+    final required = (pending?.openedByLessonIds ?? const <String>[])
+        .map(catalog.findLesson)
+        .whereType<Lesson>()
+        .where((lesson) => lesson.mvpStatus.isMvp || pending?.id == 'PR-02')
+        .where((lesson) => !isMastered(lesson.primaryCompetency))
+        .map((lesson) => '«${lesson.title}»')
+        .toSet();
+
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (status != null)
+        Text('${skill.title} · ${practiceStatusLabel(status)}',
+            textAlign: TextAlign.center),
+      const SizedBox(height: 12),
+      if (destination != null) ...[
+        Text(destination.title,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 8),
+        FilledButton(
+          onPressed: () {
+            if (ModalRoute.of(context)?.isCurrent != true) return;
+            Navigator.of(context).push(MaterialPageRoute<void>(
+              builder: (_) => openPractice(
+                setId: destination.id,
+                player: player ?? SyntheticPracticeAudioPlayer(),
+                catalog: catalog,
+                progress: progress,
+                clock: clock,
+              ),
+            ));
+          },
+          child: const Text('Тренировать'),
+        ),
+      ] else if (pending != null && required.isNotEmpty)
+        Text(
+            'Чтобы открыть «${pending.title}», освойте ${required.join(', ')}.',
+            textAlign: TextAlign.center)
+      else if (linked.isNotEmpty)
+        const Text('Связанная тренировка пока недоступна.',
+            textAlign: TextAlign.center)
+      else if (status != CompetencyStatus.mastered)
+        const Text(
+            'Для освоения навыка нужно пройти отложенную проверку. '
+            'Пока можно повторить урок на карте.',
+            textAlign: TextAlign.center),
+      const SizedBox(height: 8),
+      OutlinedButton(
+        onPressed: () => Navigator.of(context).pop(),
+        child: const Text('К карте уроков'),
+      ),
+    ]);
   }
 }

@@ -15,7 +15,6 @@ import '../trainers/assessment.dart';
 import '../trainers/error_queue.dart';
 import '../trainers/stage_catalog.dart';
 import '../widgets/practice_visuals.dart';
-import '../trainers/minor_degree_dictation.dart';
 import 'diagnostic_screen.dart';
 import 'practice_round_screen.dart';
 
@@ -96,11 +95,8 @@ class _MapBodyState extends State<_MapBody> {
     return catalog.practiceSets.map((set) {
       final earlyIntervals = set.id == 'PR-03';
       final minorDictation = set.id == 'PR-02';
-      final open = earlyIntervals ||
-          (minorDictation && pr02CanStart(isMastered)) ||
-          (set.mvpStatus.isMvp &&
-              isTrainerOpen(
-                  set: set, catalog: catalog, isMastered: isMastered));
+      final open = canOpenPractice(
+          set: set, catalog: catalog, isMastered: isMastered);
 
       // Порядок задаёт последний обязательный урок. Для PR-02 учитываем и L06-03 вне MVP.
       final soon = !set.mvpStatus.isMvp && !minorDictation;

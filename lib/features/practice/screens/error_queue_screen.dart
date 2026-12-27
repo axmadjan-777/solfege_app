@@ -107,8 +107,11 @@ class _ErrorQueueScreenState extends State<ErrorQueueScreen> {
                 correct: result.correct,
                 total: result.total,
               );
-              Navigator.of(routeContext).pop();
             },
+            summaryActions: (_) => FilledButton(
+              onPressed: () => Navigator.of(routeContext).pop(),
+              child: const Text('К работе над ошибками'),
+            ),
           ),
         ),
       );
