@@ -8,20 +8,12 @@ import 'package:solfege_app/features/coach/coach_layer.dart';
 import 'package:solfege_app/features/curriculum/data/curriculum_asset_source.dart';
 import 'package:solfege_app/features/curriculum/data/curriculum_catalog.dart';
 import 'package:solfege_app/features/practice/audio/audio_sequence.dart';
-import 'package:solfege_app/features/practice/audio/practice_audio_player.dart';
 import 'package:solfege_app/features/practice/screens/daily_mix_screen.dart';
 import 'package:solfege_app/features/practice/progress/clock.dart';
 import 'package:solfege_app/features/practice/progress/progress_store.dart';
 import 'package:solfege_app/features/theory/screens/theory_home_screen.dart';
 
-class _SilentPlayer implements PracticeAudioPlayer {
-  @override
-  Future<void> play(AudioSequence sequence) async {}
-  @override
-  Future<void> stop() async {}
-  @override
-  Future<void> dispose() async {}
-}
+import '../support/recording_player.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -43,10 +35,12 @@ void main() {
         clock: FixedClock(DateTime.utc(2026, 1, 1)),
         rules: catalog.config.masteryRules);
     final store = open();
+    final player = RecordingPlayer();
     addTearDown(store.dispose);
     await tester.pumpWidget(MaterialApp(
         theme: AppTheme.light,
-        home: TheoryHomeScreen(catalog: catalog, progress: store)));
+        home: TheoryHomeScreen(
+            catalog: catalog, progress: store, player: player)));
 
     Finder target(String id) =>
         find.byWidgetPredicate((w) => w is CoachTarget && w.id == id);
@@ -78,13 +72,26 @@ void main() {
     ]) {
       expect(target('lesson-answer'), findsOneWidget);
       expect(target('lesson-next'), findsNothing);
+      await tap('Слушать');
       await tap(singable ? 'можно спеть' : 'нельзя спеть');
       expect(target('lesson-next'), findsOneWidget);
       await tap('Дальше');
     }
-    for (final option in ['фортепиано', 'голос', 'флейта']) {
-      await tap(option);
+    final heard = <SoundKind>{};
+    for (int i = 0; i < 6; i++) {
+      final play = find.byKey(ValueKey('play-sample-$i'));
+      await tester.ensureVisible(play);
+      await tester.tap(play);
+      await tester.pumpAndSettle();
+      final kind = (player.played.last.events.single as SoundEvent).kind;
+      heard.add(kind);
+      expect(find.textContaining('фортепиано'), findsNothing);
+      if ({SoundKind.piano, SoundKind.voice, SoundKind.flute}.contains(kind)) {
+        await tap('Звук ${i + 1}');
+      }
     }
+    expect(heard, hasLength(6));
+    expect(player.played, hasLength(16));
     await tap('Проверить');
     await tap('Дальше');
     expect(find.text('Верно 11 из 11'), findsOneWidget);
@@ -118,7 +125,7 @@ void main() {
           home: TheoryHomeScreen(
               catalog: catalog,
               progress: store,
-              player: _SilentPlayer(),
+              player: RecordingPlayer(),
               isMastered: (id) => id == first || (unlocked && id == pulse))));
 
       Future<void> tap(String label, {bool twice = false}) async {
@@ -135,8 +142,10 @@ void main() {
         for (final label in [
           'Выше и ниже',
           'Дальше',
+          'Слушать',
           'выше',
           'Дальше',
+          'Слушать',
           'так же'
         ]) {
           await tap(label);

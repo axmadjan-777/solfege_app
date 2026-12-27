@@ -3,7 +3,7 @@ import 'dart:typed_data';
 
 /// Generates short sine-wave WAV bytes for a MIDI note (no external assets).
 abstract final class ToneGenerator {
-  static const _sampleRate = 44100;
+  static const sampleRate = 44100;
   static const _bitsPerSample = 16;
 
   static Uint8List wavFromMidi(
@@ -42,8 +42,24 @@ abstract final class ToneGenerator {
     double volume, {
     double Function()? noise,
   }) {
-    final sampleCount = (_sampleRate * durationMs / 1000).round();
-    final dataSize = sampleCount * 2;
+    final sampleCount = (sampleRate * durationMs / 1000).round();
+    final pcm = ByteData(sampleCount * 2);
+    for (var i = 0; i < sampleCount; i++) {
+      final t = i / sampleRate;
+      final envelope = min(1.0, i / 800) * max(0.0, 1 - (i / sampleCount));
+      var sample = (noise?.call() ?? 0) * volume * envelope;
+      for (final frequency in frequencies) {
+        sample += sin(2 * pi * frequency * t) * volume * envelope;
+      }
+      final intSample = (sample * 32767).round().clamp(-32768, 32767);
+      pcm.setInt16(i * 2, intSample, Endian.little);
+    }
+    return wavFromPcm(pcm);
+  }
+
+  /// Моно, знаковый PCM 16 бит, little-endian при sampleRate Гц.
+  static Uint8List wavFromPcm(ByteData pcm) {
+    final dataSize = pcm.lengthInBytes;
     final bytes = BytesBuilder();
     final header = ByteData(44);
 
@@ -63,8 +79,8 @@ abstract final class ToneGenerator {
     header.setUint32(16, 16, Endian.little);
     header.setUint16(20, 1, Endian.little);
     header.setUint16(22, 1, Endian.little);
-    header.setUint32(24, _sampleRate, Endian.little);
-    header.setUint32(28, _sampleRate * 2, Endian.little);
+    header.setUint32(24, sampleRate, Endian.little);
+    header.setUint32(28, sampleRate * 2, Endian.little);
     header.setUint16(32, 2, Endian.little);
     header.setUint16(34, _bitsPerSample, Endian.little);
     header.setUint8(36, 0x64); // d
@@ -74,18 +90,7 @@ abstract final class ToneGenerator {
     header.setUint32(40, dataSize, Endian.little);
     bytes.add(header.buffer.asUint8List());
 
-    final pcm = ByteData(dataSize);
-    for (var i = 0; i < sampleCount; i++) {
-      final t = i / _sampleRate;
-      final envelope = min(1.0, i / 800) * max(0.0, 1 - (i / sampleCount));
-      var sample = (noise?.call() ?? 0) * volume * envelope;
-      for (final frequency in frequencies) {
-        sample += sin(2 * pi * frequency * t) * volume * envelope;
-      }
-      final intSample = (sample * 32767).round().clamp(-32768, 32767);
-      pcm.setInt16(i * 2, intSample, Endian.little);
-    }
-    bytes.add(pcm.buffer.asUint8List());
+    bytes.add(Uint8List.sublistView(pcm));
     return bytes.takeBytes();
   }
 }

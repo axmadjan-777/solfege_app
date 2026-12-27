@@ -41,7 +41,7 @@ String whiteLeftOfTwoBlacks() {
   return SolfegeNotes.fromMidi(white, useFlats: false);
 }
 
-/// Уроки уровней 0–1, где раньше верный слог выбирался номером задания.
+/// Задания первого уровня, где ответ определяется по нотам.
 List<Level0Step>? foundationSteps(Lesson lesson) {
   final script = foundationScript(lesson.id);
   if (script == null) return null;
@@ -61,54 +61,6 @@ List<Level0Step>? foundationSteps(Lesson lesson) {
 
 LessonScript? foundationScript(String id) {
   return switch (id) {
-    'L00-02' => LessonScript(
-        guided: LessonChoice(
-          question: 'Ми относительно до',
-          right: pitchRelation(60, 64),
-          wrong: 'ниже',
-        ),
-        transfer: LessonChoice(
-          question: 'До относительно до',
-          right: pitchRelation(60, 60),
-          wrong: 'выше',
-        ),
-      ),
-    'L00-03' => LessonScript(
-        guided: LessonChoice(
-          question: 'Восьмая относительно четверти',
-          right: durationRelation('восьмая', 'четверть'),
-          wrong: 'дольше',
-        ),
-        transfer: LessonChoice(
-          question: 'Половинная относительно четверти',
-          right: durationRelation('половинная', 'четверть'),
-          wrong: 'короче',
-        ),
-      ),
-    'L00-05' => LessonScript(
-        guided: LessonChoice(
-          question: 'Контур до–ре–ми',
-          right: contourOf(const [60, 62, 64]),
-          wrong: 'вниз',
-        ),
-        transfer: LessonChoice(
-          question: 'Контур ми–ре–фа',
-          right: contourOf(const [64, 62, 65]),
-          wrong: 'вверх',
-        ),
-      ),
-    'L00-08' => LessonScript(
-        guided: LessonChoice(
-          question: 'Белая клавиша слева от двух чёрных',
-          right: whiteLeftOfTwoBlacks(),
-          wrong: SolfegeNotes.naturalNames[1],
-        ),
-        transfer: LessonChoice(
-          question: 'Следующая белая после до',
-          right: SolfegeNotes.naturalNames[1],
-          wrong: SolfegeNotes.naturalNames[0],
-        ),
-      ),
     'L01-02' => LessonScript(
         guided: LessonChoice(
           question: 'Четвёртый звук звукоряда',

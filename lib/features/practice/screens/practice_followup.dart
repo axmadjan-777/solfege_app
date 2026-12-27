@@ -113,6 +113,7 @@ Widget practiceSetScreen({
           if (lesson != null) {
             return Level0Player(
               plan: Level0Plan.fromLesson(lesson),
+              player: player,
               onFinished: (result) {
                 final store = progress;
                 if (store != null) {

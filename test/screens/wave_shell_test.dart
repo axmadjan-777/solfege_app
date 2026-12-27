@@ -14,6 +14,8 @@ import 'package:solfege_app/features/practice/progress/practice_progress_binding
 import 'package:solfege_app/features/scales/services/tone_generator.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../support/recording_player.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -87,6 +89,7 @@ void main() {
               child: CoachOverlay(navigatorKey: navigator, child: child!)),
           home: MainShellScreen(
               userId: 'student',
+              lessonPlayer: RecordingPlayer(),
               sessionUserId: owner,
               progressLoader: (_, __) async => binding!),
         )));
@@ -111,6 +114,7 @@ void main() {
     await tap(tab(1));
     await tap(find.text('Музыкальный тон и шум'));
     await tap(find.text('Дальше'));
+    await tap(find.text('Слушать'));
     await tap(find.text('можно спеть'));
     await tap(find.text('Дальше'));
     await tap(find.text('К практике'));

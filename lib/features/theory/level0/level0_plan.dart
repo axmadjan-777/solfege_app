@@ -1,9 +1,11 @@
 import '../../curriculum/models/lesson.dart';
+import '../../practice/audio/audio_sequence.dart';
 import '../../practice/progress/attempt.dart';
 import '../../scales/utils/solfege_notes.dart';
 import 'early_level_plan.dart';
 import 'foundation_plan.dart';
 import 'late_level_plan.dart';
+import 'lesson_examples.dart';
 
 /// Потолок урока. `mastered` ставит только отложенная проверка.
 CompetencyStatus statusAfterLesson() => CompetencyStatus.provisionallyPassed;
@@ -17,6 +19,10 @@ class Level0Step {
     this.correctIndex = 0,
     this.correctIndexes = const {},
     this.tapsRequired = 0,
+    this.audio,
+    this.keyMidi = const [],
+    this.sounds = const [],
+    this.reveal,
     this.feedbackCorrect = '',
     this.feedbackError = '',
   });
@@ -28,6 +34,10 @@ class Level0Step {
   final int correctIndex;
   final Set<int> correctIndexes;
   final int tapsRequired;
+  final AudioSequence? audio;
+  final List<int> keyMidi;
+  final List<AudioSequence> sounds;
+  final String? reveal;
   final String feedbackCorrect;
   final String feedbackError;
 
@@ -41,6 +51,7 @@ class Level0Plan {
     required this.primaryCompetency,
     required this.steps,
     this.trainPracticeSetIds = const [],
+    this.freeReplays = 0,
   });
 
   final String lessonId;
@@ -48,6 +59,7 @@ class Level0Plan {
   final String primaryCompetency;
   final List<Level0Step> steps;
   final List<String> trainPracticeSetIds;
+  final int freeReplays;
 
   factory Level0Plan.fromLesson(Lesson lesson) {
     return Level0Plan(
@@ -55,13 +67,13 @@ class Level0Plan {
       title: lesson.title,
       primaryCompetency: lesson.primaryCompetency,
       trainPracticeSetIds: lesson.id == 'L04-04' || lesson.id == 'L04-11' ? const ['PR-01'] : lesson.practiceSetIds,
-      steps: lateLevelSteps(lesson) ??
+      freeReplays: (lesson.audio['replays_free'] as int?) ?? 0,
+      steps: lessonExamples(lesson) ??
+          lateLevelSteps(lesson) ??
           earlyLevelSteps(lesson) ??
           foundationSteps(lesson) ??
           switch (lesson.id) {
         'L00-01' => _toneAndNoise(lesson),
-        'L00-04' => _loudnessAndTimbre(lesson),
-        'L00-07' => _strongBeat(lesson),
         'L02-08' => _anacrusis(lesson),
         'L03-04' => _trebleC4(lesson),
         'L03-10' => _notesAndRhythm(lesson),
@@ -79,65 +91,61 @@ class Level0Plan {
 }
 
 const toneNoisePool = {
-  'piano': ('фортепиано', true),
-  'clap': ('хлопок', false),
-  'shaker': ('шейкер', false),
-  'voice': ('голос', true),
-  'flute': ('флейта', true),
-  'table_knock': ('удар по столу', false),
+  'piano': ('фортепиано', true, SoundKind.piano),
+  'clap': ('хлопок', false, SoundKind.clap),
+  'shaker': ('шейкер', false, SoundKind.shaker),
+  'voice': ('голос', true, SoundKind.voice),
+  'flute': ('флейта', true, SoundKind.flute),
+  'table_knock': ('удар по столу', false, SoundKind.tableKnock),
 };
 
 const _singable = ['можно спеть', 'нельзя спеть'];
 
 List<Level0Step> _toneAndNoise(Lesson lesson) {
   final pool = _strings(lesson.exerciseParams['sound_pool']);
-  final guidedIds = pool.take(lesson.learningItems).toList();
-  final checkIds = ['voice', 'table_knock', 'flute', 'clap'].take(lesson.checkItems);
+  final guided = pool.take(lesson.learningItems);
+  final check = ['voice', 'table_knock', 'flute', 'clap'].take(lesson.checkItems);
+  final transfer = [...pool]..shuffle();
   return [
     _explanation(lesson),
-    for (final id in guidedIds) _soundStep(lesson, id, 'guided'),
-    for (final id in checkIds) _soundStep(lesson, id, 'check'),
+    for (final id in guided) _soundStep(id, 'guided'),
+    for (final id in check) _soundStep(id, 'check'),
     Level0Step(
       kind: 'transfer',
       body: lesson.finalTask,
       templateId: 'T03',
-      options: [for (final id in pool) toneNoisePool[id]!.$1],
+      sounds: [
+        for (final id in transfer)
+          AudioSequence([SoundEvent(toneNoisePool[id]!.$3, midi: 64)]),
+      ],
+      options: [for (final id in transfer) toneNoisePool[id]!.$1],
       correctIndexes: {
-        for (var i = 0; i < pool.length; i++)
-          if (toneNoisePool[pool[i]]!.$2) i,
+        for (final (i, id) in transfer.indexed)
+          if (toneNoisePool[id]!.$2) i,
       },
-      feedbackCorrect: lesson.feedbackCorrect,
-      feedbackError: lesson.feedbackFirstError,
+      feedbackCorrect: 'Верно! У трёх звуков есть ясная высота.',
+      feedbackError: 'У фортепиано, голоса и флейты слышна ясная высота.',
     ),
   ];
 }
 
-Level0Step _soundStep(Lesson lesson, String id, String kind) {
-  final sound = toneNoisePool[id]!;
+Level0Step _soundStep(String id, String kind) {
+  final (title, singable, sound) = toneNoisePool[id]!;
   return Level0Step(
     kind: kind,
-    body: '${lesson.userAction}: ${sound.$1}',
+    body: 'Можно ли спеть этот звук?',
     templateId: 'T04',
+    audio: AudioSequence([SoundEvent(sound, midi: kind == 'guided' ? 60 : 67)]),
+    reveal: title,
     options: _singable,
-    correctIndex: sound.$2 ? 0 : 1,
-    feedbackCorrect: lesson.feedbackCorrect,
-    feedbackError: lesson.feedbackFirstError,
+    correctIndex: singable ? 0 : 1,
+    feedbackCorrect: singable
+        ? 'Верно! Слышна одна ясная высота.'
+        : 'Верно! У шума нет одной ясной высоты.',
+    feedbackError: singable
+        ? 'У этого звука есть высота, которую можно спеть.'
+        : 'Это шум. У него нет одной ясной высоты.',
   );
-}
-
-List<Level0Step> _loudnessAndTimbre(Lesson lesson) {
-  const loud = ['громче', 'тише'];
-  const timbre = ['тот же тембр', 'другой тембр'];
-  return [
-    _explanation(lesson),
-    for (var i = 0; i < 3; i++)
-      _choice(lesson, 'guided', 'Сравни громкость, пара ${i + 1}', 'T11', loud, i.isEven ? 0 : 1),
-    for (var i = 0; i < 3; i++)
-      _choice(lesson, 'guided', 'Найди одинаковый тембр, пара ${i + 1}', 'T11', timbre, 0),
-    for (var i = 0; i < lesson.checkItems; i++)
-      _choice(lesson, 'check', 'Проверка тембра ${i + 1}', 'T11', timbre, 0),
-    _choice(lesson, 'transfer', lesson.finalTask, 'T11', const ['фортепиано', 'гитара', 'флейта', 'электропиано'], 0),
-  ];
 }
 
 List<Level0Step> _degreeLesson(Lesson lesson) {
@@ -222,18 +230,6 @@ List<Level0Step> _anacrusis(Lesson lesson) {
       feedbackCorrect: lesson.feedbackCorrect,
       feedbackError: lesson.feedbackFirstError,
     ),
-  ];
-}
-
-List<Level0Step> _strongBeat(Lesson lesson) {
-  const meter = ['на два', 'на три'];
-  return [
-    _explanation(lesson),
-    for (var i = 0; i < lesson.learningItems; i++)
-      _choice(lesson, 'guided', '${lesson.userAction}, фрагмент ${i + 1}', 'T02', meter, i.isEven ? 1 : 0),
-    for (var i = 0; i < lesson.checkItems; i++)
-      _choice(lesson, 'check', 'Проверка размера ${i + 1}', 'T02', meter, 1),
-    _choice(lesson, 'transfer', lesson.finalTask, 'T02', meter, 1),
   ];
 }
 

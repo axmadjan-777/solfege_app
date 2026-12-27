@@ -1,27 +1,33 @@
 import 'dart:math' as math;
 
-import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/wave_field.dart';
-import '../../scales/services/tone_generator.dart';
+import '../../practice/audio/audio_sequence.dart';
+import '../../practice/audio/practice_audio_player.dart';
+import '../../practice/audio/synthetic_practice_audio_player.dart';
 
 /// Необязательные примеры из объяснения. На проверку ответа они не влияют.
 class ToneNoiseExamples extends StatefulWidget {
-  const ToneNoiseExamples({super.key});
+  const ToneNoiseExamples({super.key, this.player});
+  final PracticeAudioPlayer? player;
 
   @override
   State<ToneNoiseExamples> createState() => _ToneNoiseExamplesState();
 }
 
 class _ToneNoiseExamplesState extends State<ToneNoiseExamples> {
-  AudioPlayer? _player;
+  PracticeAudioPlayer? _player;
   bool? _playingNoise;
 
   @override
   void dispose() {
-    _player?.dispose();
+    if (widget.player == null) {
+      _player?.dispose();
+    } else {
+      _player?.stop();
+    }
     super.dispose();
   }
 
@@ -29,14 +35,11 @@ class _ToneNoiseExamplesState extends State<ToneNoiseExamples> {
     if (_playingNoise != null) return;
     setState(() => _playingNoise = noise);
     try {
-      final player = _player ??= AudioPlayer();
-      final bytes = noise
-          ? ToneGenerator.noiseExample()
-          : ToneGenerator.wavFromMidi(60, durationMs: 680);
-      await player.play(BytesSource(bytes));
-      if (!mounted) return;
-      WavePulse.wav(bytes);
-      await Future<void>.delayed(const Duration(milliseconds: 680));
+      final player =
+          _player ??= widget.player ?? SyntheticPracticeAudioPlayer();
+      await player.play(AudioSequence([
+        SoundEvent(noise ? SoundKind.shaker : SoundKind.piano),
+      ]));
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

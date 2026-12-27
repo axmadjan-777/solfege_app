@@ -116,6 +116,7 @@ class _Home extends StatelessWidget {
               MaterialPageRoute<void>(
                 builder: (_) => Level0Player(
                   plan: plan,
+                  player: player,
                   onFinished: (result) {
                     if (progress != null) {
                       recordLessonResult(

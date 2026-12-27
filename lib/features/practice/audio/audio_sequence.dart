@@ -6,12 +6,32 @@ const practiceAudioVolume = 0.35;
 /// Событие, которое плеер умеет сыграть.
 sealed class AudioEvent {
   const AudioEvent();
+  int get durationMs;
+}
+
+enum SoundKind {
+  piano, clap, shaker, voice, flute, tableKnock, guitar, electricPiano, click,
+}
+
+class SoundEvent extends AudioEvent {
+  const SoundEvent(this.kind, {
+    this.midi = 60,
+    this.durationMs = 720,
+    this.volume = practiceAudioVolume,
+  });
+
+  final SoundKind kind;
+  final int midi;
+  @override
+  final int durationMs;
+  final double volume;
 }
 
 class ChordEvent extends AudioEvent {
   const ChordEvent(this.midi, {this.durationMs = 700, this.volume = practiceAudioVolume});
 
   final List<int> midi;
+  @override
   final int durationMs;
   final double volume;
 }
@@ -20,6 +40,7 @@ class NoteEvent extends AudioEvent {
   const NoteEvent(this.midi, {this.durationMs = 1000, this.volume = practiceAudioVolume});
 
   final int midi;
+  @override
   final int durationMs;
   final double volume;
 }
@@ -27,6 +48,7 @@ class NoteEvent extends AudioEvent {
 class RestEvent extends AudioEvent {
   const RestEvent(this.durationMs);
 
+  @override
   final int durationMs;
 }
 

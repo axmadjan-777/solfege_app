@@ -47,7 +47,7 @@ const coachSteps = <CoachStep>[
   ),
   CoachStep(
     title: 'Выбери ответ',
-    body: 'Две кнопки: можно спеть или нет. Подсветка не называет верный.',
+    body: 'Нажми «Слушать» и реши, можно ли спеть этот звук.',
     targetId: 'lesson-answer',
     action: 'answer',
   ),

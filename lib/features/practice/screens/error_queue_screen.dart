@@ -99,6 +99,7 @@ class _ErrorQueueScreenState extends State<ErrorQueueScreen> {
         MaterialPageRoute<void>(
           builder: (routeContext) => Level0Player(
             plan: Level0Plan.fromLesson(lesson),
+            player: widget.player,
             onFinished: (result) {
               recordLessonResult(
                 store: widget.store,

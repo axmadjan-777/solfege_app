@@ -5,8 +5,10 @@ import '../../../core/widgets/wave_field.dart';
 import '../../coach/coach_layer.dart';
 import '../../interaction/templates/level01_templates.dart';
 import '../../interaction/templates/tap_template.dart';
+import '../../practice/audio/practice_audio_player.dart';
 import '../../practice/progress/attempt.dart';
 import 'level0_plan.dart';
+import 'listening_task.dart';
 import 'tone_noise_examples.dart';
 
 class Level0Result {
@@ -31,9 +33,11 @@ class Level0Player extends StatefulWidget {
     required this.plan,
     required this.onFinished,
     this.summaryActions,
+    this.player,
   });
 
   final Level0Plan plan;
+  final PracticeAudioPlayer? player;
   final ValueChanged<Level0Result> onFinished;
   final WidgetBuilder? summaryActions;
 
@@ -157,7 +161,7 @@ class _Level0PlayerState extends State<Level0Player> {
         const Text('Сравните два звука',
             style: TextStyle(color: AppColors.textSecondary)),
         const SizedBox(height: 8),
-        const ToneNoiseExamples(),
+        ToneNoiseExamples(player: widget.player),
       ] else
         const WaveField(height: 145),
       Padding(
@@ -194,7 +198,21 @@ class _Level0PlayerState extends State<Level0Player> {
                 height: MediaQuery.sizeOf(context).height < 700 ? 75 : 125,
                 success: _feedback != null && _lastCorrect),
             const SizedBox(height: 14),
-            if (step.templateId == 'T09')
+            if (step.audio != null ||
+                step.sounds.isNotEmpty ||
+                step.keyMidi.isNotEmpty)
+              CoachTarget(
+                id: 'lesson-answer',
+                child: ListeningTask(
+                  step: step,
+                  freeReplays: widget.plan.freeReplays,
+                  player: widget.player,
+                  answered: _feedback != null,
+                  onAnswer: (correct) => _mark(correct,
+                      correct ? step.feedbackCorrect : step.feedbackError),
+                ),
+              )
+            else if (step.templateId == 'T09')
               CoachTarget(
                 id: 'lesson-answer',
                 child: TapPulseTemplate(
