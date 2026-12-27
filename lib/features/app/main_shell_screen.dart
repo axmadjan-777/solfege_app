@@ -147,6 +147,9 @@ class _MainShellScreenState extends State<MainShellScreen> {
               body: Center(child: CircularProgressIndicator()));
         }
         final binding = snapshot.data!;
+        bool isMastered(String id) =>
+            binding.progress.snapshot(id).status == CompetencyStatus.mastered;
+
         return AnimatedBuilder(
             animation: binding.progress,
             builder: (context, _) {
@@ -161,6 +164,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
                   coachId: 'nav-theory',
                   screen: TheoryHomeScreen(
                     catalog: binding.catalog,
+                    isMastered: isMastered,
                     progress: binding.progress,
                     clock: binding.clock,
                     needsReview: (id) =>
@@ -173,6 +177,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
                   icon: Icons.graphic_eq_rounded,
                   screen: PracticeMapScreen(
                       catalog: binding.catalog,
+                      isMastered: isMastered,
                       progress: binding.progress,
                       clock: binding.clock),
                 ),
