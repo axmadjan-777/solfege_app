@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../widgets/practice_visuals.dart';
 import '../audio/practice_audio_player.dart';
 import '../trainers/interval_ear.dart';
 
@@ -46,22 +47,21 @@ class _IntervalStageScreenState extends State<IntervalStageScreen> {
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(title: const Text('Малая и большая терция')),
-      body: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text('Нижний звук ${widget.task.bassMidi}, интервал ${widget.task.semitones} полутона'),
+      body: PracticeSheet(
+        children: [
+          Text(
+              'Нижний звук ${widget.task.bassMidi}, интервал ${widget.task.semitones} полутона'),
+          const SizedBox(height: 16),
+          OutlinedButton(
+              onPressed: () => _choose('м3'), child: const Text('м3')),
+          const SizedBox(height: 8),
+          OutlinedButton(
+              onPressed: () => _choose('б3'), child: const Text('б3')),
+          if (_feedback != null) ...[
             const SizedBox(height: 16),
-            FilledButton(onPressed: () => _choose('м3'), child: const Text('м3')),
-            const SizedBox(height: 8),
-            FilledButton(onPressed: () => _choose('б3'), child: const Text('б3')),
-            if (_feedback != null) ...[
-              const SizedBox(height: 16),
-              Text(_feedback!),
-            ],
+            Text(_feedback!),
           ],
-        ),
+        ],
       ),
     );
   }

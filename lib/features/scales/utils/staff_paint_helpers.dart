@@ -37,7 +37,7 @@ abstract final class StaffPaintHelpers {
     double leftInset,
   ) {
     final paint = Paint()
-      ..color = AppColors.border
+      ..color = AppColors.textSecondary.withValues(alpha: .64)
       ..strokeWidth = 1;
     for (var i = 0; i < 5; i++) {
       final y = config.topPadding + i * config.lineGap;
@@ -52,10 +52,11 @@ abstract final class StaffPaintHelpers {
       lineGap: config.lineGap,
     );
     final clef = TextPainter(
-      text: const TextSpan(
+      text: TextSpan(
         text: '𝄞',
         style: TextStyle(
-          fontSize: 46,
+          fontFamily: 'NotoMusic',
+          fontSize: config.lineGap * 5,
           color: AppColors.textPrimary,
           height: 1,
         ),
@@ -63,7 +64,7 @@ abstract final class StaffPaintHelpers {
       textDirection: TextDirection.ltr,
     )..layout();
     const x = 10.0;
-    final y = gLineY - clef.height * 0.38;
+    final y = gLineY - clef.height * .6;
     clef.paint(canvas, Offset(x, y));
   }
 
@@ -123,7 +124,7 @@ abstract final class StaffPaintHelpers {
     StaffPaintConfig config,
   ) {
     final paint = Paint()
-      ..color = AppColors.border
+      ..color = AppColors.textSecondary.withValues(alpha: .64)
       ..strokeWidth = 1;
     final ledgerLines = TrebleStaffLayout.ledgerLineYsForY(
       noteY,
@@ -184,6 +185,9 @@ abstract final class StaffPaintHelpers {
       text: TextSpan(
         text: label,
         style: const TextStyle(
+          fontFamily: 'Onest',
+          fontFamilyFallback: ['NotoMusic'],
+          height: 1.15,
           fontSize: 9,
           fontWeight: FontWeight.w600,
           color: AppColors.textSecondary,
@@ -199,6 +203,8 @@ abstract final class StaffPaintHelpers {
       text: TextSpan(
         text: symbol,
         style: const TextStyle(
+          fontFamily: 'NotoMusic',
+          height: 1,
           fontSize: 15,
           color: AppColors.textPrimary,
           fontWeight: FontWeight.w600,

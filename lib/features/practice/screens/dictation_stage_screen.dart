@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../widgets/practice_visuals.dart';
 import '../../interaction/templates/level01_templates.dart';
 import '../../interaction/templates/rhythm_grid_template.dart';
 import '../trainers/rhythm_dictation.dart';
@@ -24,10 +25,7 @@ class _DictationStageScreenState extends State<DictationStageScreen> {
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(title: const Text('Ритмический диктант')),
-      body: Padding(
-        padding: const EdgeInsets.all(24),
-        child: _chosen ? _grid() : _choice(),
-      ),
+      body: PracticeSheet(children: [_chosen ? _grid() : _choice()]),
     );
   }
 
@@ -40,7 +38,7 @@ class _DictationStageScreenState extends State<DictationStageScreen> {
         for (final label in const ['запись 1', 'запись 2', 'запись 3'])
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
-            child: FilledButton(
+            child: OutlinedButton(
               onPressed: () => setState(() => _chosen = label == 'запись 2'),
               child: Text(label),
             ),
@@ -58,7 +56,10 @@ class _DictationStageScreenState extends State<DictationStageScreen> {
       onResult: (TemplateResult result) {
         if (_built) return;
         _built = true;
-        widget.onFinished(result.correct && RhythmDictation.barFits(const ['четверть', 'четверть', 'четверть', 'четверть'], beatsInBar: 4));
+        widget.onFinished(result.correct &&
+            RhythmDictation.barFits(
+                const ['четверть', 'четверть', 'четверть', 'четверть'],
+                beatsInBar: 4));
       },
     );
   }

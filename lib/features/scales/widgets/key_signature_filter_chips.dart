@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/theme/app_colors.dart';
 import '../models/key_signature_category.dart';
 
 class KeySignatureFilterChips extends StatelessWidget {
@@ -15,8 +16,8 @@ class KeySignatureFilterChips extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Wrap(
-      spacing: 8,
-      runSpacing: 8,
+      spacing: 5,
+      runSpacing: 4,
       children: KeySignatureFilter.values.map((filter) {
         final isSelected = selected == filter;
         return FilterChip(
@@ -25,8 +26,14 @@ class KeySignatureFilterChips extends StatelessWidget {
             softWrap: false,
           ),
           selected: isSelected,
+          selectedColor: AppColors.primary,
+          showCheckmark: false,
+          padding: EdgeInsets.zero,
+          labelPadding: const EdgeInsets.symmetric(horizontal: 9),
+          side: BorderSide.none,
           onSelected: (_) => onSelected(filter),
           labelStyle: TextStyle(
+            fontSize: 13,
             color: isSelected
                 ? Theme.of(context).colorScheme.onPrimary
                 : Theme.of(context).colorScheme.onSurface.withValues(

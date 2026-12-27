@@ -3,9 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../../../core/theme/app_colors.dart';
 import '../models/onboarding_data.dart';
 import '../services/auth_service.dart';
+import '../widgets/auth_layout.dart';
 import '../widgets/primary_auth_button.dart';
 import 'login_screen.dart';
 
@@ -112,8 +112,9 @@ class _EmailVerificationPendingScreenState
 
   void _openLogin() {
     if (!mounted) return;
-    Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (_) => LoginScreen(
+    Navigator.of(context).push(authRoute(
+      context,
+      (_) => LoginScreen(
         initialEmail: widget.email,
         onboardingData: widget.onboardingData,
         authService: _authService,
@@ -177,54 +178,26 @@ class _EmailVerificationPendingScreenState
     final canResend = !_isResending &&
         _resendSecondsLeft == 0 &&
         widget.email.trim().isNotEmpty;
-    return Scaffold(
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const SizedBox(height: 24),
-              const Icon(
-                Icons.mark_email_unread_outlined,
-                size: 48,
-                color: AppColors.primary,
-              ),
-              const SizedBox(height: 24),
-              Text(
-                'Подтвердите email',
-                style: Theme.of(context).textTheme.displaySmall,
-              ),
-              const SizedBox(height: 12),
-              Text(
-                widget.email.trim().isEmpty
-                    ? 'Откройте ссылку из письма, чтобы подтвердить почту.'
-                    : 'Мы отправили ссылку на ${widget.email}. '
-                        'Откройте её — подтверждение произойдёт автоматически.',
-                style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                      color: AppColors.textSecondary,
-                    ),
-              ),
-              const Spacer(),
-              PrimaryAuthButton(
-                label: 'Я подтвердил email',
-                onPressed: _isChecking ? null : () => _checkConfirmed(),
-                isLoading: _isChecking,
-              ),
-              const SizedBox(height: 12),
-              TextButton(
-                onPressed: canResend ? _resend : null,
-                child: _isResending
-                    ? const SizedBox(
-                        height: 18,
-                        width: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : Text(_resendLabel),
-              ),
-            ],
-          ),
-        ),
+    return AuthLayout(
+      title: 'Подтвердите email',
+      subtitle: widget.email.trim().isEmpty
+          ? 'Откройте ссылку из письма, чтобы подтвердить почту.'
+          : 'Мы отправили ссылку на ${widget.email}. '
+              'Откройте её — подтверждение произойдёт автоматически.',
+      icon: Icons.mark_email_unread_outlined,
+      action: PrimaryAuthButton(
+        label: 'Я подтвердил email',
+        onPressed: _isChecking ? null : () => _checkConfirmed(),
+        isLoading: _isChecking,
+      ),
+      secondary: TextButton(
+        onPressed: canResend ? _resend : null,
+        child: _isResending
+            ? const SizedBox.square(
+                dimension: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : Text(_resendLabel),
       ),
     );
   }

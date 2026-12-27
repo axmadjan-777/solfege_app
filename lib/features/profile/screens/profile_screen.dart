@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/wave_field.dart';
 import '../../note_trainer/widgets/warmup_section.dart';
 import '../../note_trainer/audio/note_player.dart';
 import '../../note_trainer/data/song_repository.dart';
@@ -51,6 +52,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
       TextEditingController();
 
   Gender? _gender;
+  final _details = ExpansibleController();
+  final _detailsKey = GlobalKey();
+
+  void _edit() {
+    _details.expand();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final target = _detailsKey.currentContext;
+      if (target != null) {
+        Scrollable.ensureVisible(target,
+            duration: MediaQuery.disableAnimationsOf(target)
+                ? Duration.zero
+                : const Duration(milliseconds: 320),
+            curve: Curves.easeOutCubic);
+      }
+    });
+  }
 
   @override
   void initState() {
@@ -60,6 +77,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   void dispose() {
+    _details.dispose();
     _nameController.dispose();
     _ageController.dispose();
     _emailController.dispose();
@@ -185,132 +203,217 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget build(BuildContext context) {
     final user = _authService.getCurrentUser();
 
+    final name = _profile?.displayName.trim() ?? '';
+    final theme = Theme.of(context).textTheme;
+    final inset = MediaQuery.sizeOf(context).width < 360 ? 16.0 : 24.0;
     return Scaffold(
-      backgroundColor: AppColors.background,
       body: SafeArea(
         child: _isLoading
             ? const Center(child: CircularProgressIndicator())
-            : ListView(
-                padding: const EdgeInsets.fromLTRB(24, 24, 24, 32),
-                children: [
-                  Text(
-                    'Профиль',
-                    style: Theme.of(context).textTheme.displaySmall,
+            : SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(vertical: 18),
+                child: Column(children: [
+                  Padding(
+                    padding: EdgeInsets.symmetric(horizontal: inset),
+                    child: Row(children: [
+                      Expanded(
+                          child: Text('Профиль', style: theme.displaySmall)),
+                      IconButton.outlined(
+                          onPressed: _edit,
+                          tooltip: 'Редактировать профиль',
+                          icon: const Icon(Icons.edit_outlined, size: 20)),
+                    ]),
                   ),
-                  const SizedBox(height: 16),
-                  WarmupSection(
-                    userId: _warmupUserId(user),
-                    repository: widget.songRepository,
-                    player: widget.notePlayer,
-                    wait: widget.noteWait,
-                  ),
-                  const SizedBox(height: 24),
-                  if (_profile?.musicianLevel != null)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: Text(
-                        'Уровень: ${_profile!.musicianLevel!.labelRu}',
-                        style: Theme.of(context).textTheme.bodyMedium,
-                      ),
-                    ),
-                  _SectionCard(
-                    title: 'Данные',
-                    children: [
-                      AuthTextField(
-                        controller: _nameController,
-                        label: 'Имя',
-                        textInputAction: TextInputAction.next,
-                      ),
-                      const SizedBox(height: 12),
-                      AuthTextField(
-                        controller: _ageController,
-                        label: 'Возраст',
-                        keyboardType: TextInputType.number,
-                        textInputAction: TextInputAction.done,
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        'Пол',
-                        style: Theme.of(context).textTheme.labelLarge,
-                      ),
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: Gender.values.map((g) {
-                          final selected = _gender == g;
-                          return ChoiceChip(
-                            label: Text(g.labelRu),
-                            selected: selected,
-                            onSelected: (_) => setState(() => _gender = g),
-                          );
-                        }).toList(),
-                      ),
-                      const SizedBox(height: 16),
-                      PrimaryAuthButton(
-                        label: 'Сохранить',
-                        isLoading: _isSaving,
-                        onPressed: _saveProfile,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  _SectionCard(
-                    title: 'Контакты',
-                    children: [
-                      _InfoRow(
-                        label: 'Email',
-                        value: user?.email ?? '—',
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  _SectionCard(
-                    title: 'Смена email',
-                    children: [
-                      AuthTextField(
-                        controller: _emailController,
-                        label: 'Новый email',
-                        keyboardType: TextInputType.emailAddress,
-                      ),
-                      const SizedBox(height: 12),
-                      PrimaryAuthButton(
-                        label: 'Сменить email',
-                        isLoading: _isSaving,
-                        onPressed: _changeEmail,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  _SectionCard(
-                    title: 'Смена пароля',
-                    children: [
-                      AuthTextField(
-                        controller: _newPasswordController,
-                        label: 'Новый пароль',
-                        obscureText: true,
-                      ),
-                      const SizedBox(height: 12),
-                      AuthTextField(
-                        controller: _confirmPasswordController,
-                        label: 'Подтвердите пароль',
-                        obscureText: true,
-                      ),
-                      const SizedBox(height: 12),
-                      PrimaryAuthButton(
-                        label: 'Сменить пароль',
-                        isLoading: _isSaving,
-                        onPressed: _changePassword,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 24),
-                  PrimaryAuthButton(
-                    label: 'Выйти из аккаунта',
-                    isLoading: _isLoggingOut,
-                    onPressed: _logout,
-                  ),
-                ],
+                  WaveField(
+                      height: 154,
+                      open: true,
+                      child: Container(
+                        width: 98,
+                        height: 98,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border:
+                                Border.all(color: Colors.white70, width: 1.5),
+                            gradient: const LinearGradient(
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                                colors: [
+                                  Color(0xFFB2DDFF),
+                                  Color(0xFFBDA9FF),
+                                  Color(0xFFF9B2D7)
+                                ]),
+                            boxShadow: const [
+                              BoxShadow(
+                                  color: Color(0x668D83FF),
+                                  blurRadius: 28,
+                                  spreadRadius: 6)
+                            ]),
+                        child: name.isEmpty
+                            ? const Icon(Icons.person_outline,
+                                color: AppColors.textOnAccent, size: 42)
+                            : Text(name.characters.first.toUpperCase(),
+                                style: theme.displaySmall
+                                    ?.copyWith(color: AppColors.textOnAccent)),
+                      )),
+                  Padding(
+                      padding: EdgeInsets.symmetric(horizontal: inset),
+                      child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (name.isNotEmpty)
+                              Text(name,
+                                  textAlign: TextAlign.center,
+                                  style: theme.headlineSmall),
+                            if (_profile?.musicianLevel != null)
+                              Text(_profile!.musicianLevel!.labelRu,
+                                  textAlign: TextAlign.center,
+                                  style: theme.bodyMedium),
+                            const SizedBox(height: 26),
+                            DecoratedBox(
+                              decoration: BoxDecoration(
+                                  gradient: const LinearGradient(colors: [
+                                    AppColors.surfaceSecondary,
+                                    AppColors.surface
+                                  ]),
+                                  borderRadius: BorderRadius.circular(22),
+                                  border: Border.all(
+                                      color: const Color(0xFF494369))),
+                              child: ExpansionTile(
+                                maintainState: true,
+                                tilePadding: const EdgeInsets.symmetric(
+                                    horizontal: 14, vertical: 4),
+                                childrenPadding:
+                                    const EdgeInsets.fromLTRB(12, 4, 12, 16),
+                                shape: const Border(),
+                                collapsedShape: const Border(),
+                                leading: const Icon(Icons.piano_outlined,
+                                    color: AppColors.primary),
+                                title: Text('Музыкальная разминка',
+                                    style: theme.titleMedium),
+                                subtitle: Text('Нотный тренажёр',
+                                    style: theme.bodySmall),
+                                children: [
+                                  WarmupSection(
+                                    userId: _warmupUserId(user),
+                                    repository: widget.songRepository,
+                                    player: widget.notePlayer,
+                                    wait: widget.noteWait,
+                                  )
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 26),
+                            Text('Аккаунт', style: theme.titleMedium),
+                            const SizedBox(height: 8),
+                            _SectionCard(
+                              key: _detailsKey,
+                              controller: _details,
+                              title: 'Личные данные',
+                              icon: Icons.person_outline_rounded,
+                              children: [
+                                AuthTextField(
+                                  controller: _nameController,
+                                  label: 'Имя',
+                                  textInputAction: TextInputAction.next,
+                                ),
+                                const SizedBox(height: 12),
+                                AuthTextField(
+                                  controller: _ageController,
+                                  label: 'Возраст',
+                                  keyboardType: TextInputType.number,
+                                  textInputAction: TextInputAction.done,
+                                ),
+                                const SizedBox(height: 12),
+                                Text(
+                                  'Пол',
+                                  style: Theme.of(context).textTheme.labelLarge,
+                                ),
+                                const SizedBox(height: 8),
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 8,
+                                  children: Gender.values.map((g) {
+                                    final selected = _gender == g;
+                                    return ChoiceChip(
+                                      label: Text(g.labelRu),
+                                      selected: selected,
+                                      onSelected: (_) =>
+                                          setState(() => _gender = g),
+                                    );
+                                  }).toList(),
+                                ),
+                                const SizedBox(height: 16),
+                                PrimaryAuthButton(
+                                  label: 'Сохранить',
+                                  isLoading: _isSaving,
+                                  onPressed: _saveProfile,
+                                ),
+                              ],
+                            ),
+                            const Divider(height: 1),
+                            _SectionCard(
+                              title: 'Электронная почта',
+                              icon: Icons.mail_outline_rounded,
+                              children: [
+                                _InfoRow(
+                                    label: 'Email', value: user?.email ?? '—'),
+                                const SizedBox(height: 12),
+                                AuthTextField(
+                                  controller: _emailController,
+                                  label: 'Новый email',
+                                  keyboardType: TextInputType.emailAddress,
+                                ),
+                                const SizedBox(height: 12),
+                                PrimaryAuthButton(
+                                  label: 'Сменить email',
+                                  isLoading: _isSaving,
+                                  onPressed: _changeEmail,
+                                ),
+                              ],
+                            ),
+                            const Divider(height: 1),
+                            _SectionCard(
+                              title: 'Пароль',
+                              icon: Icons.lock_outline_rounded,
+                              children: [
+                                AuthTextField(
+                                  controller: _newPasswordController,
+                                  label: 'Новый пароль',
+                                  obscureText: true,
+                                ),
+                                const SizedBox(height: 12),
+                                AuthTextField(
+                                  controller: _confirmPasswordController,
+                                  label: 'Подтвердите пароль',
+                                  obscureText: true,
+                                ),
+                                const SizedBox(height: 12),
+                                PrimaryAuthButton(
+                                  label: 'Сменить пароль',
+                                  isLoading: _isSaving,
+                                  onPressed: _changePassword,
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            Align(
+                                alignment: Alignment.centerLeft,
+                                child: TextButton.icon(
+                                  style: TextButton.styleFrom(
+                                      foregroundColor: AppColors.coral),
+                                  label: const Text('Выйти из аккаунта'),
+                                  icon: _isLoggingOut
+                                      ? const SizedBox.square(
+                                          dimension: 18,
+                                          child: CircularProgressIndicator(
+                                              strokeWidth: 2))
+                                      : const Icon(Icons.logout_rounded,
+                                          size: 19),
+                                  onPressed: _isLoggingOut ? null : _logout,
+                                )),
+                          ])),
+                ]),
               ),
       ),
     );
@@ -318,28 +421,29 @@ class _ProfileScreenState extends State<ProfileScreen> {
 }
 
 class _SectionCard extends StatelessWidget {
-  const _SectionCard({
-    required this.title,
-    required this.children,
-  });
-
+  const _SectionCard(
+      {super.key,
+      required this.title,
+      required this.icon,
+      required this.children,
+      this.controller});
   final String title;
+  final IconData icon;
   final List<Widget> children;
+  final ExpansibleController? controller;
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(title, style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 16),
-            ...children,
-          ],
-        ),
-      ),
+    return ExpansionTile(
+      controller: controller,
+      shape: const Border(),
+      collapsedShape: const Border(),
+      tilePadding: const EdgeInsets.symmetric(horizontal: 4),
+      childrenPadding: const EdgeInsets.only(top: 8, bottom: 20),
+      expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+      leading: Icon(icon),
+      title: Text(title, style: Theme.of(context).textTheme.titleMedium),
+      children: children,
     );
   }
 }

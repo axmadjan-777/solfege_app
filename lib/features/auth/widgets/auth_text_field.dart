@@ -33,6 +33,12 @@ class AuthTextField extends StatelessWidget {
       onFieldSubmitted: onFieldSubmitted,
       decoration: InputDecoration(
         labelText: label,
+        prefixIcon: obscureText
+            ? const Icon(Icons.lock_outline_rounded, size: 20)
+            : keyboardType == TextInputType.emailAddress
+                ? const Icon(Icons.mail_outline_rounded, size: 20)
+                : null,
+        errorMaxLines: 3,
         hintText: hint,
       ),
     );

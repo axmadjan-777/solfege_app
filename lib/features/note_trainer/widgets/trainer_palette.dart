@@ -1,14 +1,16 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/theme/app_colors.dart';
+
 abstract final class TrainerPalette {
-  static const background = Color(0xFF121212);
-  static const card = Color(0xFF1C1C1E);
-  static const line = Color(0xFFE8E8E8);
-  static const green = Color(0xFF1DB954);
-  static const red = Color(0xFFE22134);
-  static const amber = Color(0xFFF5C518);
-  static const blue = Color(0xFF4C8DFF);
-  static const muted = Color(0xFFB3B3B3);
-  static const whiteKey = Color(0xFFF5F5F5);
-  static const blackKey = Color(0xFF111111);
+  static const background = AppColors.background;
+  static const card = AppColors.surface;
+  static const line = AppColors.textPrimary;
+  static const green = AppColors.success;
+  static const red = AppColors.error;
+  static const amber = AppColors.warning;
+  static const blue = AppColors.primary;
+  static const muted = AppColors.textSecondary;
+  static const whiteKey = Color(0xFFF6F6FF);
+  static const blackKey = AppColors.surface;
 }

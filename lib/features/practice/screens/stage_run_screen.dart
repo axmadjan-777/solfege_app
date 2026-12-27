@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/wave_field.dart';
 import '../../curriculum/data/curriculum_catalog.dart';
+import '../../scales/utils/solfege_notes.dart';
+import '../widgets/practice_controls.dart';
+import '../widgets/practice_visuals.dart';
 import '../../curriculum/models/practice_set.dart';
 import '../audio/audio_sequence.dart';
 import '../audio/practice_audio_player.dart';
@@ -52,7 +56,7 @@ class _StageRunScreenState extends State<StageRunScreen> {
   var _wrongs = 0;
   var _replays = SoundReplayButton.freeReplays;
   var _finished = false;
-  String? _feedback;
+  bool? _correctAnswer;
   String? _detail;
   int? _wrongBar;
   final _picks = <String>[];
@@ -118,17 +122,18 @@ class _StageRunScreenState extends State<StageRunScreen> {
   }
 
   void _replay() {
-    if (_replays <= 0 || _feedback != null) return;
+    if (_replays <= 0 || _correctAnswer != null) return;
     setState(() => _replays -= 1);
     _play();
   }
 
   void _grade(String value) {
-    if (_feedback != null || _finished) return;
+    if (_correctAnswer != null || _finished) return;
     final elapsed = widget.clock.now().difference(_started).inMilliseconds;
     final responseMs = elapsed < 0 ? 0 : elapsed;
     _responseMs.add(elapsed);
     final ok = value == _task.answer;
+    WavePulse.hit(success: ok);
     if (ok) _correct += 1;
     final store = widget.progress;
     if (store != null) {
@@ -150,7 +155,7 @@ class _StageRunScreenState extends State<StageRunScreen> {
       if (_wrongs >= 2) _compare(_task, value);
     }
     setState(() {
-      _feedback = ok ? 'Верно' : 'Пока не то';
+      _correctAnswer = ok;
       _detail = ok ? _plan.correctFeedback : _plan.errorFeedback;
       _wrongBar =
           ok || !_task.namesBars ? null : wrongBarOf(value, _task.answer);
@@ -194,7 +199,8 @@ class _StageRunScreenState extends State<StageRunScreen> {
   }
 
   void _tile(String tile) {
-    if (_feedback != null) return;
+    if (_correctAnswer != null) return;
+    WavePulse.hit();
     _picks.add(tile);
     if (_picks.length >= _task.sequenceLength) {
       _grade(_picks.join(' '));
@@ -204,8 +210,9 @@ class _StageRunScreenState extends State<StageRunScreen> {
   }
 
   void _tapBeat() {
-    if (_feedback != null) return;
+    if (_correctAnswer != null) return;
     _taps.add(widget.clock.now().difference(_started).inMilliseconds);
+    WavePulse.hit();
     if (_taps.length < _task.beats) {
       setState(() {});
       return;
@@ -230,7 +237,7 @@ class _StageRunScreenState extends State<StageRunScreen> {
     }
     setState(() {
       _index += 1;
-      _feedback = null;
+      _correctAnswer = null;
       _detail = null;
       _wrongBar = null;
       _picks.clear();
@@ -252,7 +259,7 @@ class _StageRunScreenState extends State<StageRunScreen> {
       _wrongs = 0;
       _responseMs.clear();
       _finished = false;
-      _feedback = null;
+      _correctAnswer = null;
       _detail = null;
       _wrongBar = null;
       _picks.clear();
@@ -265,20 +272,57 @@ class _StageRunScreenState extends State<StageRunScreen> {
 
   @override
   Widget build(BuildContext context) {
-    if (_blockedReason != null) {
+    final blocked = _blockedReason;
+    if (blocked != null) {
       return Scaffold(
         appBar: AppBar(title: Text(widget.set.title)),
-        body: Padding(
-            padding: const EdgeInsets.all(24), child: Text(_blockedReason!)),
+        body: SafeArea(
+            child: ListView(
+                padding: const EdgeInsets.all(24), children: [Text(blocked)])),
       );
     }
+    final theme = Theme.of(context).textTheme;
+    final n = _plan.tasks.length;
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(title: Text(_plan.title)),
-      body: Padding(
-        padding: const EdgeInsets.all(24),
-        child: _finished ? _summary() : _taskBody(),
+      appBar: AppBar(
+        title: Text(_finished ? 'Итог тренировки' : _plan.title,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: theme.titleMedium),
+        actions: [
+          if (!_finished)
+            Padding(
+              padding: const EdgeInsets.only(left: 10, right: 18),
+              child: Text('${_index + 1} / $n',
+                  semanticsLabel: 'Задание ${_index + 1} из $n',
+                  style: theme.labelLarge),
+            ),
+        ],
       ),
+      body: SafeArea(
+          top: false,
+          child: ListView(
+            key: ValueKey((_seed, _index, _finished, _correctAnswer)),
+            padding: const EdgeInsets.symmetric(vertical: 16),
+            children: [
+              if (!_finished)
+                Padding(
+                    padding: practiceInset,
+                    child: LinearProgressIndicator(
+                      value: (_index + 1) / n,
+                      borderRadius: BorderRadius.circular(9),
+                      minHeight: 5,
+                      backgroundColor: AppColors.border,
+                    )),
+              if (_finished)
+                _summary()
+              else if (_correctAnswer != null)
+                _feedback(_correctAnswer!)
+              else
+                _taskBody(),
+            ],
+          )),
     );
   }
 
@@ -288,94 +332,254 @@ class _StageRunScreenState extends State<StageRunScreen> {
     final reviewPassed = reviewId != null &&
         widget.progress?.snapshot(reviewId).status == CompetencyStatus.mastered;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          reviewId == null
-              ? (passed ? 'Сдано' : 'Пока не сдано')
-              : (reviewPassed ? 'Навык освоен' : 'Нужно повторить тренировку'),
-          style: Theme.of(context).textTheme.headlineSmall,
+        PracticeScore(
+            correct: _correct,
+            total: _plan.tasks.length,
+            passed: reviewId == null ? passed : reviewPassed),
+        Padding(
+          padding: practiceInset,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                reviewId == null
+                    ? (passed ? 'Этап пройден' : 'Пока не сдано')
+                    : (reviewPassed
+                        ? 'Навык освоен'
+                        : 'Нужно повторить тренировку'),
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.headlineSmall,
+              ),
+              const SizedBox(height: 10),
+              Text(_plan.title,
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodyLarge),
+              const SizedBox(height: 30),
+              if (_plan.passMetric == 'median_response_ms') ...[
+                if (_responseMs.any((sample) => sample < 0))
+                  const Text(
+                      'Системные часы изменились. Повторите скоростной раунд.')
+                else
+                  Text(
+                      'Медиана ответа: ${medianResponseMs(_responseMs)?.round() ?? 0} мс; '
+                      'нужно не более ${_plan.responseThresholdMs} мс'),
+              ],
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const PracticeIcon(Icons.check_rounded,
+                    color: AppColors.success),
+                title: const Text('Верных ответов'),
+                subtitle: Text('$_correct из ${_plan.tasks.length}'),
+              ),
+              const SizedBox(height: 24),
+              if (!passed && reviewId == null) ...[
+                OutlinedButton(onPressed: _retry, child: const Text('Ещё раз')),
+                const SizedBox(height: 12),
+              ],
+              FilledButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: const Text('К этапам')),
+            ],
+          ),
         ),
-        const SizedBox(height: 12),
-        Text('$_correct из ${_plan.tasks.length}'),
-        if (_plan.passMetric == 'median_response_ms') ...[
-          if (_responseMs.any((sample) => sample < 0))
-            const Text('Системные часы изменились. Повторите скоростной раунд.')
-          else
-            Text(
-                'Медиана ответа: ${medianResponseMs(_responseMs)?.round() ?? 0} мс; '
-                'нужно не более ${_plan.responseThresholdMs} мс'),
-        ],
-        const SizedBox(height: 24),
-        if (!passed && reviewId == null)
-          FilledButton(onPressed: _retry, child: const Text('Ещё раз')),
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('К этапам'),
+      ],
+    );
+  }
+
+  void _keySound(int midi) {
+    widget.player.play(AudioSequence([NoteEvent(midi, durationMs: 420)]));
+  }
+
+  Widget _feedback(bool correct) {
+    final task = _task;
+    final pitches = task.soundedMidi;
+    final interval = widget.set.id == 'PR-03' && pitches.length == 2;
+    final steps = interval ? IntervalEar.semitones[task.answer] : null;
+    final start = interval ? pitches.first : 60;
+    final title = correct ? 'Верно' : 'Пока не то';
+    return Column(
+      children: [
+        PracticeEmblem(
+          correct ? Icons.check_rounded : Icons.refresh_rounded,
+          success: correct,
+          height: 192,
         ),
+        Padding(
+            padding: practiceInset,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(title,
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                          color: correct
+                              ? AppColors.success
+                              : AppColors.textPrimary,
+                        )),
+                const SizedBox(height: 12),
+                if (steps != null) ...[
+                  Text(
+                      '${pitches.map((m) => SolfegeNotes.fromMidi(m, useFlats: false)).join(' — ')} · ${task.answer} · $steps ${steps == 1 ? 'полутон' : steps < 5 ? 'полутона' : 'полутонов'}',
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.bodyLarge),
+                  const SizedBox(height: 24),
+                  PracticePiano(
+                    start: SolfegeNotes.naturalPitchClasses.contains(start % 12)
+                        ? start
+                        : start - 1,
+                    highest:
+                        SolfegeNotes.naturalPitchClasses.contains(start % 12)
+                            ? start + 12
+                            : start + 13,
+                    selected: pitches,
+                    color: correct ? AppColors.success : AppColors.primary,
+                    onKey: _keySound,
+                  ),
+                  const SizedBox(height: 16),
+                ],
+                if (_picks.isNotEmpty)
+                  Text('Выбрано: ${_picks.join(' ')}',
+                      textAlign: TextAlign.center),
+                if (_detail != null && _detail != title)
+                  Text(_detail!, textAlign: TextAlign.center),
+                if (_wrongBar != null)
+                  Text('Неверный такт $_wrongBar', textAlign: TextAlign.center),
+                const SizedBox(height: 40),
+                FilledButton(
+                  onPressed: _advance,
+                  child: Text(
+                      _index + 1 == _plan.tasks.length ? 'Итог' : 'Дальше'),
+                ),
+              ],
+            )),
       ],
     );
   }
 
   Widget _taskBody() {
     final task = _task;
-    return ListView(
+    final compact = MediaQuery.sizeOf(context).height < 700;
+    final tapping = task.input == StageInput.tap;
+    final reading = widget.set.id == 'PR-08' &&
+        task.showNotation &&
+        task.soundedMidi.length == 1;
+    final interval = widget.set.id == 'PR-03' && task.soundedMidi.length == 2;
+    final hint = switch (widget.set.id) {
+      'PR-03' => interval
+          ? 'Послушайте две ноты по очереди'
+          : 'Сравните две пары звуков',
+      'PR-06' => 'Ноты прозвучат одновременно',
+      'PR-07' when task.input == StageInput.sequence =>
+        'Нажмите три клавиши по очереди',
+      'PR-09' when tapping => 'Касайтесь круга в такт метроному',
+      _ => task.showNotation && !reading ? task.visible : null,
+    };
+    return Column(
       children: [
-        Text('Задание ${_index + 1} из ${_plan.tasks.length}'),
-        const SizedBox(height: 12),
-        if (task.audio != null)
-          SoundReplayButton(remaining: _replays, onPressed: _replay),
-        const SizedBox(height: 12),
-        if (!task.showNotation) const Text('Ноты скрыты'),
-        if (task.showNotation && task.visible != null) Text(task.visible!),
-        const SizedBox(height: 12),
-        Text(task.prompt),
-        const SizedBox(height: 16),
-        if (task.input == StageInput.choice)
-          for (final choice in task.choices)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: FilledButton(
-                onPressed: _feedback == null ? () => _grade(choice) : null,
-                child: Text(choice),
-              ),
-            ),
-        if (task.input == StageInput.sequence) ...[
-          if (_picks.isNotEmpty) Text('Выбрано: ${_picks.join(' ')}'),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final tile in task.tiles)
-                FilledButton(
-                  onPressed: _feedback == null ? () => _tile(tile) : null,
-                  child: Text(tile),
-                ),
-            ],
-          ),
-          if (_picks.isNotEmpty && _feedback == null)
-            TextButton(
-              onPressed: () => setState(_picks.clear),
-              child: const Text('Стереть'),
-            ),
+        SizedBox(height: compact ? 22 : 44),
+        Padding(
+            padding: practiceInset,
+            child: Text(
+              tapping
+                  ? 'Держите пульс'
+                  : interval && widget.stage == 2
+                      ? 'Какая терция звучит?'
+                      : task.prompt,
+              style: Theme.of(context).textTheme.headlineSmall,
+              textAlign: TextAlign.center,
+            )),
+        if (hint != null) ...[
+          const SizedBox(height: 10),
+          Padding(
+              padding: practiceInset,
+              child: Text(hint, textAlign: TextAlign.center)),
         ],
-        if (task.input == StageInput.tap)
-          FilledButton(
-            onPressed: _feedback == null ? _tapBeat : null,
-            child: Text('Доля (${_taps.length} из ${task.beats})'),
-          ),
-        if (_feedback != null) ...[
-          const SizedBox(height: 16),
-          Text(_feedback!),
-          if (_detail != null) Text(_detail!),
-          if (_wrongBar != null) Text('Неверный такт $_wrongBar'),
+        SizedBox(height: compact ? 16 : 30),
+        if (reading)
+          ReadingStaff(
+              midi: task.soundedMidi.single,
+              bass: task.visible?.startsWith('Басовый') ?? false)
+        else if (tapping) ...[
+          PulsePad(taps: _taps.length, beats: task.beats, onTap: _tapBeat),
+          const SizedBox(height: 20),
+          Text('${(60000 / task.gapMs).round()} BPM',
+              style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 12),
-          FilledButton(
-            onPressed: _advance,
-            child: Text(_index + 1 == _plan.tasks.length ? 'Итог' : 'Дальше'),
-          ),
-        ],
+          TextButton.icon(
+            onPressed: _replays > 0 ? _replay : null,
+            icon: const Icon(Icons.replay_rounded),
+            label: Text(
+                _replays > 0 ? 'Ещё раз ($_replays)' : 'Повторы кончились'),
+          )
+        ] else if (task.audio != null)
+          SoundReplayButton(remaining: _replays, onPressed: _replay)
+        else if (task.input == StageInput.sequence)
+          WaveField(
+              height: compact ? 147 : 194,
+              child: Padding(
+                padding: practiceInset,
+                child: Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 9,
+                  runSpacing: 8,
+                  children: [
+                    for (var i = 0; i < task.sequenceLength; i++)
+                      Container(
+                        constraints: BoxConstraints(
+                            minWidth: task.sequenceLength <= 3 ? 68 : 32),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 18),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(18),
+                          color: i < _picks.length
+                              ? const Color(0xFF403566)
+                              : AppColors.surface,
+                          border: Border.all(
+                              color: i < _picks.length
+                                  ? AppColors.primary
+                                  : AppColors.border),
+                        ),
+                        child: Text(i < _picks.length ? _picks[i] : '·',
+                            textAlign: TextAlign.center,
+                            style: Theme.of(context).textTheme.titleMedium),
+                      ),
+                  ],
+                ),
+              ))
+        else
+          const WaveField(height: 145),
+        SizedBox(height: compact ? 24 : 56),
+        if (task.input == StageInput.choice)
+          Padding(
+              padding: practiceInset,
+              child: AnswerGrid(options: task.choices, onPick: _grade)),
+        if (task.input == StageInput.sequence)
+          Padding(
+              padding: practiceInset,
+              child: Column(children: [
+                if (widget.set.id == 'PR-07' && task.tiles.length == 12)
+                  PracticePiano(
+                    selected: [
+                      for (final pick in _picks) 60 + task.tiles.indexOf(pick)
+                    ],
+                    onKey: (midi) {
+                      _keySound(midi);
+                      _tile(task.tiles[midi - 60]);
+                    },
+                  )
+                else
+                  AnswerGrid(options: task.tiles, onPick: _tile),
+                if (_picks.isNotEmpty && task.audio != null)
+                  Text('Выбрано: ${_picks.join(' ')}'),
+                const SizedBox(height: 10),
+                TextButton.icon(
+                  onPressed:
+                      _picks.isEmpty ? null : () => setState(_picks.clear),
+                  icon: const Icon(Icons.backspace_outlined, size: 18),
+                  label: const Text('Стереть'),
+                ),
+              ])),
       ],
     );
   }

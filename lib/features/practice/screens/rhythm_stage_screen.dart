@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/wave_field.dart';
 import '../audio/practice_audio_player.dart';
 import '../trainers/rhythm_trainer.dart';
 import '../widgets/sound_replay_button.dart';
@@ -46,6 +47,7 @@ class _RhythmStageScreenState extends State<RhythmStageScreen> {
   void _tap() {
     if (!widget.unlocked || _feedback != null) return;
     setState(() => _feedback = 'Верно');
+    WavePulse.hit(success: true);
     widget.onHit(true);
   }
 
@@ -57,8 +59,7 @@ class _RhythmStageScreenState extends State<RhythmStageScreen> {
       body: Padding(
         padding: const EdgeInsets.all(24),
         child: widget.unlocked
-            ? Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+            ? ListView(
                 children: [
                   SoundReplayButton(remaining: _replays, onPressed: _replay),
                   const SizedBox(height: 12),

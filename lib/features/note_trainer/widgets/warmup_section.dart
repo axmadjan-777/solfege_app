@@ -166,15 +166,6 @@ class _WarmupSectionState extends State<WarmupSection> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          '🎶 Музыкальная разминка',
-          style: Theme.of(context).textTheme.titleLarge,
-        ),
-        const SizedBox(height: 4),
-        Text(
-          'Сыграй легендарные хиты по нотам и прокачай музыкальный слух!',
-          style: Theme.of(context).textTheme.bodyMedium,
-        ),
         if (_warning != null) ...[
           const SizedBox(height: 8),
           Text(_warning!, style: const TextStyle(color: TrainerPalette.amber)),
@@ -187,7 +178,7 @@ class _WarmupSectionState extends State<WarmupSection> {
               'В этом режиме результат сохранится только пока открыт профиль.'),
         const SizedBox(height: 12),
         SizedBox(
-          height: 228,
+          height: 190 + MediaQuery.textScalerOf(context).scale(52),
           child: _loading
               ? const Center(child: CircularProgressIndicator())
               : ListView.separated(
@@ -263,9 +254,7 @@ class _SongCard extends StatelessWidget {
                   ),
                   onPressed: song.isCompleted ? null : onPressed,
                   child: Text(
-                    song.isCompleted
-                        ? '🏆 Освоено! (+50 XP)'
-                        : '🎯 Попробуй повторить',
+                    song.isCompleted ? 'Освоено! (+50 XP)' : 'Сыграть',
                   ),
                 ),
               ),

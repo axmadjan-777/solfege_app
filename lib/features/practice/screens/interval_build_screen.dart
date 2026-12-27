@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../widgets/practice_visuals.dart';
+import '../widgets/practice_controls.dart';
 import '../../scales/utils/solfege_notes.dart';
 
 /// Стадия 2 PR-04: построить терцию и квинту от до.
@@ -28,20 +30,17 @@ class _IntervalBuildScreenState extends State<IntervalBuildScreen> {
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(title: const Text('Терция и квинта')),
-      body: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Text('От до построй терцию, затем квинту'),
-            const SizedBox(height: 12),
-            for (final name in SolfegeNotes.naturalNames.take(5))
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: FilledButton(onPressed: () => _tap(name), child: Text(name)),
-              ),
-          ],
-        ),
+      body: PracticeSheet(
+        children: [
+          const Text('От до построй терцию, затем квинту'),
+          const SizedBox(height: 12),
+          if (_picked.isNotEmpty)
+            Text(_picked.join(' — '), textAlign: TextAlign.center),
+          const SizedBox(height: 16),
+          AnswerGrid(
+              options: SolfegeNotes.naturalNames.take(5).toList(),
+              onPick: _tap),
+        ],
       ),
     );
   }

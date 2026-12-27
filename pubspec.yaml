@@ -24,3 +24,13 @@ flutter:
   assets:
     - assets/curriculum/
     - assets/audio/
+  fonts:
+    - family: Manrope
+      fonts:
+        - asset: assets/fonts/Manrope.ttf
+    - family: Onest
+      fonts:
+        - asset: assets/fonts/Onest.ttf
+    - family: NotoMusic
+      fonts:
+        - asset: assets/fonts/NotoMusic.ttf

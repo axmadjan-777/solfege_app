@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:audioplayers/audioplayers.dart';
 
+import '../../../core/widgets/wave_pulse.dart';
 import '../../scales/services/tone_generator.dart';
 import 'audio_sequence.dart';
 import 'practice_audio_player.dart';
@@ -32,12 +33,14 @@ class SyntheticPracticeAudioPlayer implements PracticeAudioPlayer {
 
   Future<void> _playWav(Uint8List wav) async {
     await _player.play(BytesSource(wav));
+    if (!_stopped) WavePulse.wav(wav);
     await _player.onPlayerComplete.first;
   }
 
   @override
   Future<void> stop() async {
     _stopped = true;
+    WavePulse.stop();
     await _player.stop();
   }
 

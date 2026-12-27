@@ -3,6 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/wave_field.dart';
+import '../../practice/audio/audio_sequence.dart';
+import '../../practice/audio/synthetic_practice_audio_player.dart';
 import '../models/ai_chat_message.dart';
 import '../services/ai_chat_history.dart';
 import '../services/ai_chat_service.dart';
@@ -10,10 +13,12 @@ import '../thinking_lines.dart';
 import 'answer_text.dart';
 
 class AiChatScreen extends StatefulWidget {
-  const AiChatScreen({super.key, this.chatService, this.history});
+  const AiChatScreen(
+      {super.key, this.chatService, this.history, this.onPractice});
 
   final AiChatService? chatService;
   final AiChatHistory? history;
+  final VoidCallback? onPractice;
 
   @override
   State<AiChatScreen> createState() => _AiChatScreenState();
@@ -28,6 +33,39 @@ class _AiChatScreenState extends State<AiChatScreen> {
   final _messages = <AiChatMessage>[];
   final _inputController = TextEditingController();
   final _scrollController = ScrollController();
+
+  SyntheticPracticeAudioPlayer? _examplePlayer;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!TickerMode.valuesOf(context).enabled) _stopExample();
+  }
+
+  void _stopExample() {
+    final player = _examplePlayer;
+    _examplePlayer = null;
+    if (player != null) unawaited(player.dispose());
+  }
+
+  Future<void> _playThird(int semitones) async {
+    if (_examplePlayer != null) return;
+    final player = _examplePlayer = SyntheticPracticeAudioPlayer();
+    try {
+      await player.play(AudioSequence([
+        const NoteEvent(60, durationMs: 440),
+        const RestEvent(110),
+        NoteEvent(60 + semitones, durationMs: 440),
+      ]));
+    } catch (_) {
+      if (mounted && _examplePlayer == player) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Не удалось воспроизвести пример.')));
+      }
+    } finally {
+      if (_examplePlayer == player) _stopExample();
+    }
+  }
 
   bool _isLoading = false;
   bool _loadingHistory = true;
@@ -52,6 +90,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
   void _onOwnerChanged(String? owner) {
     if (!mounted || owner == _owner) return;
     _owner = owner;
+    _stopExample();
     _generation += 1;
     setState(() {
       _messages.clear();
@@ -116,6 +155,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
 
   @override
   void dispose() {
+    _stopExample();
     _ownerSubscription?.cancel();
     _inputController.dispose();
     _scrollController.dispose();
@@ -231,7 +271,8 @@ class _AiChatScreenState extends State<AiChatScreen> {
       body: SafeArea(
         child: Column(
           children: [
-            _buildHeader(context),
+            if (MediaQuery.viewInsetsOf(context).bottom == 0)
+              _buildHeader(context),
             if (_historyWarning != null)
               Padding(
                 padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
@@ -265,7 +306,10 @@ class _AiChatScreenState extends State<AiChatScreen> {
                               (_errorDetails != null ? 1 : 0),
                           itemBuilder: (context, index) {
                             if (index < _messages.length) {
-                              return _MessageBubble(message: _messages[index]);
+                              return _MessageBubble(
+                                  message: _messages[index],
+                                  onPlay: _playThird,
+                                  onPractice: widget.onPractice);
                             }
                             if (_isLoading) return const ThinkingBubble();
                             return _ErrorBubble(
@@ -283,50 +327,33 @@ class _AiChatScreenState extends State<AiChatScreen> {
   }
 
   Widget _buildHeader(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 20, 24, 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  color: AppColors.coral.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: const Icon(
-                  Icons.auto_awesome_rounded,
-                  color: AppColors.coral,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  'Музыкальный ИИ',
-                  style: Theme.of(context).textTheme.headlineSmall,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Спросите о теории музыки, сольфеджио, гармонии или практике.',
-            style: Theme.of(context).textTheme.bodyMedium,
-          ),
-        ],
-      ),
-    );
+    return Stack(alignment: Alignment.centerLeft, children: [
+      Positioned.fill(
+          child: ShaderMask(
+              blendMode: BlendMode.dstIn,
+              shaderCallback: (bounds) => const LinearGradient(
+                  colors: [Colors.transparent, Color(0x1A000000), Colors.black],
+                  stops: [.50, .67, 1]).createShader(bounds),
+              child: const WaveField())),
+      Container(
+          width: double.infinity,
+          padding: const EdgeInsets.fromLTRB(24, 28, 18, 28),
+          child: Text('Музыкальный ИИ',
+              style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                  shadows: const [
+                    Shadow(color: AppColors.background, blurRadius: 10)
+                  ]))),
+    ]);
   }
 
   Widget _buildComposer(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-      decoration: const BoxDecoration(
+      margin: const EdgeInsets.fromLTRB(16, 8, 16, 14),
+      padding: const EdgeInsets.fromLTRB(16, 4, 4, 4),
+      decoration: BoxDecoration(
         color: AppColors.surface,
-        border: Border(top: BorderSide(color: AppColors.border)),
+        borderRadius: BorderRadius.circular(30),
+        border: Border.all(color: AppColors.border),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
@@ -341,7 +368,13 @@ class _AiChatScreenState extends State<AiChatScreen> {
               maxLength: _maxMessageLength,
               textCapitalization: TextCapitalization.sentences,
               decoration: const InputDecoration(
+                filled: false,
+                contentPadding: EdgeInsets.symmetric(vertical: 12),
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
                 hintText: 'Задайте вопрос о музыке…',
+                hintMaxLines: 1,
                 counterText: '',
               ),
               onSubmitted: (_) => _send(),
@@ -366,16 +399,16 @@ class _EmptyChat extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(
-              Icons.music_note_rounded,
-              size: 44,
-              color: AppColors.textMuted,
-            ),
+            const WaveField(
+                height: 120,
+                open: true,
+                child: Icon(Icons.auto_awesome_outlined,
+                    size: 36, color: AppColors.primary)),
             const SizedBox(height: 12),
             Text(
               'Например: «Чем диез отличается от бемоля?»',
@@ -396,32 +429,78 @@ class _EmptyChat extends StatelessWidget {
 }
 
 class _MessageBubble extends StatelessWidget {
-  const _MessageBubble({required this.message});
+  const _MessageBubble(
+      {required this.message, required this.onPlay, this.onPractice});
 
   final AiChatMessage message;
+  final ValueChanged<int> onPlay;
+  final VoidCallback? onPractice;
 
   @override
   Widget build(BuildContext context) {
-    final isUser = message.role == AiChatRole.user;
-    return Align(
-      alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
-      child: Container(
-        constraints: const BoxConstraints(maxWidth: 560),
-        margin: const EdgeInsets.only(bottom: 10),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        decoration: BoxDecoration(
-          color: isUser ? AppColors.coral : AppColors.surface,
-          borderRadius: BorderRadius.circular(20),
-          border: isUser ? null : Border.all(color: AppColors.border),
-        ),
-        child: SelectableText(
-          isUser ? message.text : answerText(message.text),
-          style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                color: isUser ? AppColors.textOnAccent : AppColors.textPrimary,
-              ),
-        ),
-      ),
-    );
+    final theme = Theme.of(context).textTheme;
+    if (message.role == AiChatRole.user) {
+      return Align(
+          alignment: Alignment.centerRight,
+          child: Container(
+              constraints: BoxConstraints(
+                  maxWidth: MediaQuery.sizeOf(context).width * .74),
+              margin: const EdgeInsets.only(bottom: 24),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                      colors: [Color(0xFF403566), Color(0xFF302A46)]),
+                  borderRadius: const BorderRadius.all(Radius.circular(22))
+                      .copyWith(bottomRight: const Radius.circular(5)),
+                  border: Border.all(color: const Color(0xFF51466A))),
+              child: SelectableText(message.text, style: theme.bodyLarge)));
+    }
+    final answer = answerText(message.text);
+    final lower = answer.toLowerCase();
+    final compareThirds = lower.contains('терци') &&
+        RegExp(r'(^|\s)мал(ая|ой|ую|ые|ых|ым|ыми|ом|ое)(\s|[.,])')
+            .hasMatch(lower) &&
+        RegExp(r'(^|\s)больш(ая|ой|ую|ие|их|им|ими|ом|ое)(\s|[.,])')
+            .hasMatch(lower);
+    return Padding(
+        padding: const EdgeInsets.only(bottom: 22),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            const Icon(Icons.auto_awesome_outlined,
+                size: 19, color: AppColors.primary),
+            const SizedBox(width: 8),
+            Text('Сольфеджио',
+                style: theme.labelLarge?.copyWith(color: AppColors.primary)),
+          ]),
+          const SizedBox(height: 12),
+          SelectableText(answer, style: theme.bodyLarge),
+          if (compareThirds) ...[
+            for (final minor in [true, false])
+              Card(
+                  margin: const EdgeInsets.only(top: 10),
+                  child: ListTile(
+                    onTap: () => onPlay(minor ? 3 : 4),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+                    leading: const CircleAvatar(
+                        radius: 18,
+                        backgroundColor: AppColors.primary,
+                        child: Icon(Icons.play_arrow_rounded,
+                            color: AppColors.textOnAccent)),
+                    title: Text(minor ? 'Малая терция' : 'Большая терция',
+                        style: theme.labelLarge),
+                    subtitle: Text(minor ? 'До — Ми ♭' : 'До — Ми'),
+                    trailing: SizedBox(
+                        width: MediaQuery.sizeOf(context).width < 360 ? 42 : 86,
+                        child: const WaveField(height: 42)),
+                  )),
+            if (onPractice != null)
+              TextButton.icon(
+                  onPressed: onPractice,
+                  icon: const Icon(Icons.arrow_forward_rounded, size: 18),
+                  iconAlignment: IconAlignment.end,
+                  label: const Text('Попробовать на слух')),
+          ],
+        ]));
   }
 }
 

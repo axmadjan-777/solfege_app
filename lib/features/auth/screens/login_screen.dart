@@ -4,10 +4,12 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/onboarding_data.dart';
 import '../services/auth_service.dart';
 import '../services/profile_service.dart';
+import '../widgets/auth_layout.dart';
 import '../widgets/auth_text_field.dart';
 import '../widgets/primary_auth_button.dart';
 import 'forgot_password_screen.dart';
 import 'onboarding_name_screen.dart';
+import 'register_screen.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({
@@ -59,24 +61,23 @@ class _LoginScreenState extends State<LoginScreen> {
 
       try {
         await _profileService.ensureCurrentUserProfile(
-          onboardingData: widget.onboardingData.isComplete
-              ? widget.onboardingData
-              : null,
+          onboardingData:
+              widget.onboardingData.isComplete ? widget.onboardingData : null,
         );
       } on StateError {
         final profile = await _profileService.getCurrentProfile();
         final data = _profileService.incompleteOnboardingData(
           profile: profile,
-          pending: widget.onboardingData.isComplete
-              ? widget.onboardingData
-              : null,
+          pending:
+              widget.onboardingData.isComplete ? widget.onboardingData : null,
         );
 
         if (!data.isComplete) {
           if (!mounted) return;
           Navigator.of(context).pushAndRemoveUntil(
-            MaterialPageRoute<void>(
-              builder: (_) => OnboardingNameScreen(onboardingData: data),
+            authRoute(
+              context,
+              (_) => OnboardingNameScreen(onboardingData: data),
             ),
             (route) => false,
           );
@@ -101,67 +102,77 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Вход')),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: Form(
-            key: _formKey,
-            child: Column(
-              children: [
-                AuthTextField(
-                  controller: _emailController,
-                  label: 'Email',
-                  keyboardType: TextInputType.emailAddress,
-                  textInputAction: TextInputAction.next,
-                  validator: (value) {
-                    final email = value?.trim() ?? '';
-                    if (email.isEmpty) return 'Введите email';
-                    if (!email.contains('@') || !email.contains('.')) {
-                      return 'Введите корректный email';
-                    }
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 16),
-                AuthTextField(
-                  controller: _passwordController,
-                  label: 'Пароль',
-                  obscureText: true,
-                  textInputAction: TextInputAction.done,
-                  onFieldSubmitted: (_) => _login(),
-                  validator: (value) {
-                    if ((value ?? '').isEmpty) return 'Введите пароль';
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 8),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton(
-                    onPressed: () {
-                      Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => ForgotPasswordScreen(
-                            authService: _authService,
-                            initialEmail: _emailController.text,
-                          ),
-                        ),
-                      );
-                    },
-                    child: const Text('Забыли пароль?'),
-                  ),
-                ),
-                const SizedBox(height: 24),
-                PrimaryAuthButton(
-                  label: 'Войти',
-                  isLoading: _isLoading,
-                  onPressed: _login,
-                ),
-              ],
+    return Form(
+      key: _formKey,
+      child: AuthLayout(
+        title: 'С возвращением',
+        subtitle: 'Войдите, чтобы продолжить занятия',
+        content: Column(
+          children: [
+            AuthTextField(
+              controller: _emailController,
+              label: 'Электронная почта',
+              keyboardType: TextInputType.emailAddress,
+              textInputAction: TextInputAction.next,
+              validator: (value) {
+                final email = value?.trim() ?? '';
+                if (email.isEmpty) return 'Введите email';
+                if (!email.contains('@') || !email.contains('.')) {
+                  return 'Введите корректный email';
+                }
+                return null;
+              },
             ),
-          ),
+            const SizedBox(height: 13),
+            AuthTextField(
+              controller: _passwordController,
+              label: 'Пароль',
+              obscureText: true,
+              textInputAction: TextInputAction.done,
+              onFieldSubmitted: (_) => _login(),
+              validator: (value) {
+                if ((value ?? '').isEmpty) return 'Введите пароль';
+                return null;
+              },
+            ),
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.center,
+              child: TextButton(
+                onPressed: () {
+                  Navigator.of(context).push(
+                    authRoute(
+                      context,
+                      (_) => ForgotPasswordScreen(
+                        authService: _authService,
+                        initialEmail: _emailController.text,
+                      ),
+                    ),
+                  );
+                },
+                child: const Text('Забыли пароль?'),
+              ),
+            ),
+          ],
+        ),
+        action: PrimaryAuthButton(
+          label: 'Войти',
+          isLoading: _isLoading,
+          onPressed: _login,
+        ),
+        secondary: TextButton(
+          onPressed: _isLoading
+              ? null
+              : () {
+                  final data = widget.onboardingData;
+                  final next = data.isComplete
+                      ? RegisterScreen(
+                          onboardingData: data, authService: _authService)
+                      : OnboardingNameScreen(onboardingData: data);
+                  Navigator.of(context)
+                      .pushReplacement(authRoute(context, (_) => next));
+                },
+          child: const Text('Создать аккаунт'),
         ),
       ),
     );

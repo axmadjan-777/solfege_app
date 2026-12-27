@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../../core/widgets/wave_field.dart';
+
 import '../audio/note_player.dart';
 import '../data/song_repository.dart';
 import '../logic/note_pitch.dart';
@@ -96,119 +98,104 @@ class _NoteTrainerScreenState extends State<NoteTrainerScreen> {
     final song = _controller.song;
     final notes = song?.expectedNotes ?? const <String>[];
     final active = _controller.activeNote;
-    return Theme(
-      data: ThemeData(
-        brightness: Brightness.dark,
-        scaffoldBackgroundColor: TrainerPalette.background,
-        colorScheme: const ColorScheme.dark(
-          primary: TrainerPalette.green,
-          surface: TrainerPalette.card,
-        ),
-      ),
-      child: Scaffold(
+    return Scaffold(
+      backgroundColor: TrainerPalette.background,
+      appBar: AppBar(
         backgroundColor: TrainerPalette.background,
-        appBar: AppBar(
-          backgroundColor: TrainerPalette.background,
-          title: const Text('Нотный тренажёр'),
-        ),
-        body: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-          children: [
-            if (_controller.phase == TrainerPhase.loading)
-              const LinearProgressIndicator(),
-            if (_controller.phase == TrainerPhase.error) ...[
-              Text(_controller.feedback, key: const Key('trainer-error')),
-              if (!_controller.sessionExpired)
-                FilledButton(
-                  key: const Key('trainer-retry-load'),
-                  onPressed: () =>
-                      _controller.load(initialSongId: widget.initialSongId),
-                  child: const Text('Повторить загрузку'),
-                ),
-            ],
-            _StaffCard(
-              noteLabel: active == null ? '—' : currentNoteLabel(active),
-              notes: notes,
-              positions: song?.notePositions ?? const [],
-              activeIndex: _controller.phase == TrainerPhase.listening
-                  ? _controller.highlightIndex
-                  : _controller.currentNoteIndex,
-              solvedCount: _controller.progressDone,
-            ),
-            const SizedBox(height: 16),
-            _StatsRow(
-              title: song?.title ?? '—',
-              done: _controller.progressDone,
-              total: notes.length,
-              played: _controller.totalPlayed,
-            ),
-            const SizedBox(height: 16),
-            const Text('Выберите музыкальный мотив для обучения:'),
-            const SizedBox(height: 8),
-            _SongMenu(
-              songs: _controller.songs,
-              selectedId: song?.id,
-              onSelected: (id) {
-                for (final item in _controller.songs) {
-                  if (item.id == id) _controller.selectSong(item);
-                }
-              },
-            ),
-            const SizedBox(height: 16),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Expanded(child: Text('Нажимайте\nклавиши на\nпианино:')),
-                const SizedBox(width: 8),
-                Flexible(
-                  flex: 2,
-                  child: ShakeFeedback(
-                    tick: _controller.shakeTick,
-                    text: _controller.feedback,
-                    tone: _controller.tone,
-                  ),
-                ),
-              ],
-            ),
-            if (_controller.saveError != null) ...[
-              const SizedBox(height: 8),
-              Text(
-                _controller.saveError!,
-                style: TextStyle(
-                    color: TrainerPalette.amber.withValues(alpha: 0.9)),
-              ),
+        title: const Text('Нотный тренажёр'),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+        children: [
+          if (_controller.phase == TrainerPhase.loading)
+            const LinearProgressIndicator(),
+          if (_controller.phase == TrainerPhase.error) ...[
+            Text(_controller.feedback, key: const Key('trainer-error')),
+            if (!_controller.sessionExpired)
               FilledButton(
-                key: const Key('trainer-retry-save'),
-                onPressed: _controller.retrySave,
-                child: const Text('Повторить сохранение'),
+                key: const Key('trainer-retry-load'),
+                onPressed: () =>
+                    _controller.load(initialSongId: widget.initialSongId),
+                child: const Text('Повторить загрузку'),
               ),
-            ],
-            if (_controller.phase == TrainerPhase.saving)
-              const Text('Сохраняем результат…'),
-            if (_controller.phase == TrainerPhase.success)
-              const Text('Мотив завершён. Результат сохранён.',
-                  key: Key('trainer-saved')),
-            const SizedBox(height: 8),
-            Align(
-              alignment: Alignment.centerRight,
-              child: IconButton(
-                key: const Key('piano-eye'),
-                tooltip: 'Подсказка',
-                onPressed: () => setState(() => _showLabels = !_showLabels),
-                icon: Icon(
-                  _showLabels
-                      ? Icons.visibility_outlined
-                      : Icons.visibility_off_outlined,
-                ),
+          ],
+          _StaffCard(
+            notes: notes,
+            positions: song?.notePositions ?? const [],
+            activeIndex: _controller.phase == TrainerPhase.listening
+                ? _controller.highlightIndex
+                : _controller.currentNoteIndex,
+            solvedCount: _controller.progressDone,
+          ),
+          const SizedBox(height: 16),
+          Row(children: [
+            const SizedBox(width: 44),
+            Expanded(
+                child: Text(active == null ? '—' : currentNoteLabel(active),
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.titleLarge)),
+            IconButton(
+              key: const Key('piano-eye'),
+              tooltip: 'Подсказка',
+              onPressed: () => setState(() => _showLabels = !_showLabels),
+              icon: Icon(
+                _showLabels
+                    ? Icons.visibility_outlined
+                    : Icons.visibility_off_outlined,
               ),
             ),
-            VirtualPianoWidget(
-              showLabels: _showLabels,
-              activeNote: active,
-              onTap: (note) => _controller.onKeyTap(note),
+          ]),
+          VirtualPianoWidget(
+            showLabels: _showLabels,
+            activeNote: active,
+            onTap: (note) => _controller.onKeyTap(note),
+          ),
+          const SizedBox(height: 12),
+          Center(
+              child: ShakeFeedback(
+            tick: _controller.shakeTick,
+            text: _controller.feedback,
+            tone: _controller.tone,
+          )),
+          if (_controller.saveError != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              _controller.saveError!,
+              style:
+                  TextStyle(color: TrainerPalette.amber.withValues(alpha: 0.9)),
+            ),
+            FilledButton(
+              key: const Key('trainer-retry-save'),
+              onPressed: _controller.retrySave,
+              child: const Text('Повторить сохранение'),
             ),
           ],
-        ),
+          if (_controller.phase == TrainerPhase.saving)
+            const Text('Сохраняем результат…'),
+          if (_controller.phase == TrainerPhase.success)
+            const Text('Мотив завершён. Результат сохранён.',
+                key: Key('trainer-saved')),
+          const SizedBox(height: 8),
+          _StatsRow(
+            title: song?.title ?? '—',
+            done: _controller.progressDone,
+            total: notes.length,
+            played: _controller.totalPlayed,
+          ),
+          const SizedBox(height: 16),
+          const Text('Выберите мотив'),
+          const SizedBox(height: 8),
+          _SongMenu(
+            songs: _controller.songs,
+            selectedId: song?.id,
+            onSelected: (id) {
+              for (final item in _controller.songs) {
+                if (item.id == id) _controller.selectSong(item);
+              }
+            },
+          ),
+          const SizedBox(height: 16),
+        ],
       ),
     );
   }
@@ -216,14 +203,12 @@ class _NoteTrainerScreenState extends State<NoteTrainerScreen> {
 
 class _StaffCard extends StatelessWidget {
   const _StaffCard({
-    required this.noteLabel,
     required this.notes,
     required this.positions,
     required this.activeIndex,
     required this.solvedCount,
   });
 
-  final String noteLabel;
   final List<String> notes;
   final List<int> positions;
   final int activeIndex;
@@ -231,40 +216,19 @@ class _StaffCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: TrainerPalette.card,
-        borderRadius: BorderRadius.circular(16),
+    return Column(children: [
+      Text('Разминка', style: Theme.of(context).textTheme.headlineSmall),
+      const SizedBox(height: 8),
+      const Text('Сыграйте подсвеченную ноту', textAlign: TextAlign.center),
+      const SizedBox(height: 8),
+      SheetMusicWidget(
+        notes: notes,
+        positions: positions,
+        activeIndex: activeIndex,
+        solvedCount: solvedCount,
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            decoration: BoxDecoration(
-              color: const Color(0xFF2A2A2E),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Text('Текущая нота: $noteLabel'),
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              const Icon(Icons.music_note, color: TrainerPalette.line),
-              Expanded(
-                child: SheetMusicWidget(
-                  notes: notes,
-                  positions: positions,
-                  activeIndex: activeIndex,
-                  solvedCount: solvedCount,
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
+      const WaveField(height: 68, intensity: .82),
+    ]);
   }
 }
 
@@ -347,7 +311,7 @@ class _SongMenu extends StatelessWidget {
       decoration: BoxDecoration(
         color: TrainerPalette.card,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFF3A3A3C)),
+        border: Border.all(color: TrainerPalette.muted.withValues(alpha: .25)),
       ),
       child: DropdownButtonHideUnderline(
         child: DropdownButton<String>(

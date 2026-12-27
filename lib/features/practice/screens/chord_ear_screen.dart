@@ -4,7 +4,9 @@ import '../../../core/theme/app_colors.dart';
 import '../audio/audio_sequence.dart';
 import '../audio/practice_audio_player.dart';
 import '../trainers/triad_formulas.dart';
+import '../widgets/practice_controls.dart';
 import '../widgets/sound_replay_button.dart';
+import '../../../core/widgets/wave_field.dart';
 
 /// Стадия 1 PR-06. Вид аккорда считается по звукам, а не по подписи кнопки.
 class ChordEarScreen extends StatefulWidget {
@@ -47,6 +49,7 @@ class _ChordEarScreenState extends State<ChordEarScreen> {
     if (_feedback != null) return;
     final correct = TriadFormulas.classify(widget.pitches) == name;
     setState(() => _feedback = correct ? 'Верно' : 'Пока не то');
+    WavePulse.hit(success: correct);
     widget.onAnswered(correct);
   }
 
@@ -55,28 +58,21 @@ class _ChordEarScreenState extends State<ChordEarScreen> {
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(title: const Text('Большое или малое')),
-      body: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            SoundReplayButton(remaining: _replays, onPressed: _replay),
-            const SizedBox(height: 12),
-            FilledButton(
-              onPressed: () => _choose('major'),
-              child: const Text('большое'),
-            ),
-            const SizedBox(height: 8),
-            FilledButton(
-              onPressed: () => _choose('minor'),
-              child: const Text('малое'),
-            ),
-            if (_feedback != null) ...[
-              const SizedBox(height: 16),
-              Text(_feedback!),
-            ],
-          ],
-        ),
+      body: ListView(
+        children: [
+          SoundReplayButton(remaining: _replays, onPressed: _replay),
+          const SizedBox(height: 12),
+          Padding(
+            padding: const EdgeInsets.all(20),
+            child: AnswerGrid(
+                options: const ['большое', 'малое'],
+                onPick: (o) => _choose(o == 'большое' ? 'major' : 'minor')),
+          ),
+          if (_feedback != null)
+            Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Text(_feedback!, textAlign: TextAlign.center)),
+        ],
       ),
     );
   }

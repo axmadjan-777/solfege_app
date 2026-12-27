@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../models/key_signature_category.dart';
 import '../models/key_signature_group.dart';
+import '../utils/solfege_notes.dart';
 
 class KeySignatureGroupCard extends StatelessWidget {
   const KeySignatureGroupCard({
@@ -15,66 +17,41 @@ class KeySignatureGroupCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(20),
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  color: AppColors.primary.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: const Icon(
-                  Icons.piano,
-                  color: AppColors.primary,
-                  size: 24,
-                ),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      group.title,
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      group.category.labelRu,
-                      style: Theme.of(context).textTheme.labelMedium,
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      'Ключевые знаки: ${group.signCountLabel}',
-                      style: Theme.of(context).textTheme.bodyMedium,
-                    ),
-                    if (group.signLabels.isNotEmpty) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        group.signLabels.join(', '),
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                              color: AppColors.textSecondary,
-                            ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              Icon(
-                Icons.chevron_right_rounded,
-                color: AppColors.textMuted.withValues(alpha: 0.7),
-              ),
-            ],
-          ),
+    final (symbol, color) = switch (group.category) {
+      KeySignatureCategory.none => ('—', AppColors.primary),
+      KeySignatureCategory.sharps => (
+          '${group.signCount}♯',
+          const Color(0xFF8FDEFF)
         ),
+      KeySignatureCategory.flats => (
+          '${group.signCount}♭',
+          const Color(0xFFFFB8D5)
+        ),
+    };
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+          border: Border(bottom: BorderSide(color: AppColors.divider))),
+      child: ListTile(
+        contentPadding: EdgeInsets.zero,
+        onTap: onTap,
+        title: Text(
+            '${SolfegeNotes.display(group.majorScales.first.tonic)} мажор'),
+        subtitle: Text(
+            '${SolfegeNotes.display(group.minorScales.first.tonic)} минор'),
+        leading: Container(
+          width: 46,
+          height: 46,
+          decoration: BoxDecoration(
+              color: color.withValues(alpha: .13),
+              borderRadius: BorderRadius.circular(15)),
+          alignment: Alignment.center,
+          child: Text(symbol,
+              semanticsLabel: group.signCountLabel,
+              style: TextStyle(
+                  color: color, fontSize: 20, fontWeight: FontWeight.w600)),
+        ),
+        trailing: const Icon(Icons.chevron_right_rounded,
+            color: AppColors.textSecondary),
       ),
     );
   }

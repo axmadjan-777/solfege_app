@@ -153,7 +153,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
               final tabs = [
                 const _ShellTab(
                     label: 'Гаммы',
-                    icon: Icons.music_note_rounded,
+                    icon: Icons.piano_outlined,
                     screen: ScalesListScreen()),
                 _ShellTab(
                   label: 'Теория',
@@ -170,19 +170,20 @@ class _MainShellScreenState extends State<MainShellScreen> {
                 ),
                 _ShellTab(
                   label: 'Практика',
-                  icon: Icons.fitness_center_rounded,
+                  icon: Icons.graphic_eq_rounded,
                   screen: PracticeMapScreen(
                       catalog: binding.catalog,
                       progress: binding.progress,
                       clock: binding.clock),
                 ),
-                const _ShellTab(
+                _ShellTab(
                     label: 'ИИ',
-                    icon: Icons.auto_awesome_rounded,
-                    screen: AiChatScreen()),
+                    icon: Icons.auto_awesome_outlined,
+                    screen: AiChatScreen(
+                        onPractice: () => setState(() => _index = 2))),
                 const _ShellTab(
                   label: 'Профиль',
-                  icon: Icons.person_rounded,
+                  icon: Icons.person_outline_rounded,
                   coachId: 'nav-profile',
                   screen: ProfileScreen(),
                 ),
@@ -223,36 +224,51 @@ class _Shell extends StatelessWidget {
         Expanded(
             child: IndexedStack(
           index: index,
-          children: tabs.map((tab) => tab.screen).toList(),
+          children: [
+            for (final (i, tab) in tabs.indexed)
+              TickerMode(
+                  enabled: index == i,
+                  child: AnimatedOpacity(
+                      opacity: index == i ? 1 : 0,
+                      duration: MediaQuery.disableAnimationsOf(context)
+                          ? Duration.zero
+                          : const Duration(milliseconds: 220),
+                      curve: Curves.easeOut,
+                      child: tab.screen)),
+          ],
         ))
       ]),
-      bottomNavigationBar: Container(
-        margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(32),
-          border: Border.all(color: AppColors.border),
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(32),
-          child: NavigationBar(
-            height: 68,
-            backgroundColor: AppColors.surface,
-            indicatorColor: AppColors.coral.withValues(alpha: 0.15),
-            selectedIndex: index,
-            onDestinationSelected: onSelected,
-            destinations: tabs
-                .map(
-                  (tab) => NavigationDestination(
-                    icon: _navIcon(tab, selected: false),
-                    selectedIcon: _navIcon(tab, selected: true),
-                    label: tab.label,
-                  ),
-                )
-                .toList(),
-          ),
-        ),
-      ),
+      bottomNavigationBar: SafeArea(
+          top: false,
+          minimum: const EdgeInsets.only(bottom: 12),
+          child: Container(
+            margin: const EdgeInsets.fromLTRB(14, 4, 14, 0),
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(32),
+              border: Border.all(color: AppColors.border),
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(32),
+              child: NavigationBar(
+                height: 70,
+                surfaceTintColor: Colors.transparent,
+                backgroundColor: AppColors.surface,
+                indicatorColor: Colors.transparent,
+                selectedIndex: index,
+                onDestinationSelected: onSelected,
+                destinations: tabs
+                    .map(
+                      (tab) => NavigationDestination(
+                        icon: _navIcon(tab, selected: false),
+                        selectedIcon: _navIcon(tab, selected: true),
+                        label: tab.label,
+                      ),
+                    )
+                    .toList(),
+              ),
+            ),
+          )),
     );
   }
 }
@@ -272,7 +288,11 @@ class _ShellTab {
 }
 
 Widget _navIcon(_ShellTab tab, {required bool selected}) {
-  final icon = Icon(tab.icon, color: selected ? AppColors.coral : null);
+  final icon = Icon(tab.icon,
+      color: selected ? AppColors.primary : AppColors.textMuted,
+      shadows: selected
+          ? const [Shadow(color: Color(0x998D76FA), blurRadius: 10)]
+          : null);
   final id = tab.coachId;
   if (id == null) return icon;
   return CoachTarget(

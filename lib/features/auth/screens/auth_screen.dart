@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 
-import '../../../core/theme/app_colors.dart';
 import '../models/onboarding_data.dart';
 import '../services/auth_service.dart';
+import '../widgets/auth_layout.dart';
+import '../widgets/primary_auth_button.dart';
 import 'login_screen.dart';
 import 'register_screen.dart';
 
@@ -20,65 +21,30 @@ class AuthScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final authService = this.authService ?? AuthService();
 
-    return Scaffold(
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const SizedBox(height: 16),
-              Text(
-                'Почти готово, ${onboardingData.displayName}!',
-                style: Theme.of(context).textTheme.displaySmall,
-              ),
-              const SizedBox(height: 12),
-              Text(
-                'Создайте аккаунт или войдите, чтобы сохранить прогресс',
-                style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                      color: AppColors.textSecondary,
-                    ),
-              ),
-              const Spacer(),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => RegisterScreen(
-                          onboardingData: onboardingData,
-                          authService: authService,
-                        ),
-                      ),
-                    );
-                  },
-                  child: const Text('Создать аккаунт'),
-                ),
-              ),
-              const SizedBox(height: 12),
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton(
-                  onPressed: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => LoginScreen(
-                          onboardingData: onboardingData,
-                          authService: authService,
-                        ),
-                      ),
-                    );
-                  },
-                  child: const Text('Уже есть аккаунт? Войти'),
-                ),
-              ),
-              // Телефонная авторизация временно отключена. Экран намеренно
-              // оставляет только стандартные email/password сценарии Supabase.
-              const Spacer(),
-            ],
-          ),
+    return AuthLayout(
+      title: 'Почти готово, ${onboardingData.displayName}!',
+      subtitle: 'Создайте аккаунт или войдите, чтобы сохранить прогресс',
+      action: PrimaryAuthButton(
+        label: 'Создать аккаунт',
+        onPressed: () => Navigator.of(context).push(
+          authRoute(
+              context,
+              (_) => RegisterScreen(
+                    onboardingData: onboardingData,
+                    authService: authService,
+                  )),
         ),
+      ),
+      secondary: TextButton(
+        onPressed: () => Navigator.of(context).push(
+          authRoute(
+              context,
+              (_) => LoginScreen(
+                    onboardingData: onboardingData,
+                    authService: authService,
+                  )),
+        ),
+        child: const Text('Уже есть аккаунт? Войти'),
       ),
     );
   }

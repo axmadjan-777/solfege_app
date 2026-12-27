@@ -1,11 +1,11 @@
 {
-    "name": "solfege_app",
-    "short_name": "solfege_app",
+    "name": "Сольфеджио",
+    "short_name": "Сольфеджио",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#090A14",
+    "theme_color": "#090A14",
+    "description": "Сольфеджио — теория музыки и тренировка слуха.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

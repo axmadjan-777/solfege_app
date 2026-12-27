@@ -90,99 +90,104 @@ class _PracticeRoundScreenState extends State<PracticeRoundScreen> {
     final stability = widget.progress.snapshot(_competency).stability;
     final showSaved = !_answered &&
         (stability.sessions.isNotEmpty || _status != CompetencyStatus.locked);
-    return Stack(
-      children: [
-        KeyedSubtree(
-          key: ValueKey('${widget.setId}-$_round'),
-          child: practiceSetScreen(
-            setId: widget.setId,
-            player: widget.player,
-            catalog: widget.catalog,
-            progress: widget.progress,
-            coldReview: _coldLeft > 0,
-            sessionId: _coldLeft > 0 ? _coldSession : null,
-            tonality: _tonality,
-            clock: widget.clock,
-            onAnswered: (_) {
-              setState(() {
-                if (_coldLeft > 0) _coldLeft -= 1;
-                _answered = true;
-                if (_coldLeft == 0 &&
-                    _status != CompetencyStatus.provisionallyPassed) {
-                  _notice = null;
-                }
-              });
-            },
-          ),
-        ),
-        if (showSaved)
-          Align(
-            alignment: Alignment.topCenter,
-            child: IgnorePointer(
-              child: Material(
-                color: Colors.transparent,
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
+    return Material(
+      color: AppColors.background,
+      child: SafeArea(
+        child: Column(
+          children: [
+            if (showSaved)
+              Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                child: Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 12,
+                  children: [
+                    Text(practiceStatusLabel(_status),
+                        style: const TextStyle(color: AppColors.primary)),
+                    Text(stabilityLabel(stability)),
+                  ],
+                ),
+              )
+            else
+              const SizedBox.shrink(),
+            Expanded(
+              child: KeyedSubtree(
+                key: ValueKey('${widget.setId}-$_round'),
+                child: practiceSetScreen(
+                  setId: widget.setId,
+                  player: widget.player,
+                  catalog: widget.catalog,
+                  progress: widget.progress,
+                  coldReview: _coldLeft > 0,
+                  sessionId: _coldLeft > 0 ? _coldSession : null,
+                  tonality: _tonality,
+                  clock: widget.clock,
+                  onAnswered: (_) {
+                    setState(() {
+                      if (_coldLeft > 0) _coldLeft -= 1;
+                      _answered = true;
+                      if (_coldLeft == 0 &&
+                          _status != CompetencyStatus.provisionallyPassed) {
+                        _notice = null;
+                      }
+                    });
+                  },
+                ),
+              ),
+            ),
+            if (_answered)
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                    maxHeight: MediaQuery.sizeOf(context).height * .42),
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Text(practiceStatusLabel(_status)),
-                      Text(stabilityLabel(stability)),
+                      Wrap(
+                        alignment: WrapAlignment.center,
+                        spacing: 10,
+                        children: [
+                          Text(practiceStatusLabel(_status),
+                              style: const TextStyle(color: AppColors.primary)),
+                          Text(stabilityLabel(stability)),
+                        ],
+                      ),
+                      if (_notice != null) Text(_notice!),
+                      const SizedBox(height: 12),
+                      if (_status == CompetencyStatus.provisionallyPassed)
+                        FilledButton(
+                          onPressed: _coldReview,
+                          child: const Text('Холодная проверка'),
+                        ),
+                      if (_status != CompetencyStatus.mastered) ...[
+                        if (_coldLeft == 0)
+                          FilledButton(
+                            onPressed: _repeat,
+                            child: const Text('Повторить'),
+                          ),
+                        FilledButton(
+                          onPressed: () => setState(
+                            () => _tonality = _tonality == 'C' ? 'G' : 'C',
+                          ),
+                          child: Text(
+                            'Тональность: ${_tonality == 'C' ? 'до' : 'соль'}',
+                          ),
+                        ),
+                        FilledButton(
+                          onPressed: _advance,
+                          child: const Text('Следующее'),
+                        ),
+                      ],
                     ],
                   ),
                 ),
               ),
-            ),
-          ),
-        if (_answered)
-          Align(
-            alignment: Alignment.bottomCenter,
-            child: Material(
-              color: AppColors.background,
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(practiceStatusLabel(_status)),
-                    Text(
-                      stabilityLabel(
-                        widget.progress.snapshot(_competency).stability,
-                      ),
-                    ),
-                    if (_notice != null) Text(_notice!),
-                    const SizedBox(height: 12),
-                    if (_status == CompetencyStatus.provisionallyPassed)
-                      FilledButton(
-                        onPressed: _coldReview,
-                        child: const Text('Холодная проверка'),
-                      ),
-                    if (_status != CompetencyStatus.mastered) ...[
-                      if (_coldLeft == 0)
-                        FilledButton(
-                          onPressed: _repeat,
-                          child: const Text('Повторить'),
-                        ),
-                      FilledButton(
-                        onPressed: () => setState(
-                          () => _tonality = _tonality == 'C' ? 'G' : 'C',
-                        ),
-                        child: Text(
-                          'Тональность: ${_tonality == 'C' ? 'до' : 'соль'}',
-                        ),
-                      ),
-                      FilledButton(
-                        onPressed: _advance,
-                        child: const Text('Следующее'),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-          ),
-      ],
+          ],
+        ),
+      ),
     );
   }
 }

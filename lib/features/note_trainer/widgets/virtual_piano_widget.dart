@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../scales/utils/solfege_notes.dart';
 import '../logic/note_pitch.dart';
 import 'trainer_palette.dart';
 
@@ -29,9 +30,8 @@ List<PianoKey> trainerPianoKeys() {
       whites.add(PianoKey(note: note, whiteIndex: whites.length, black: false));
       final accidental = blackAfter[letter];
       if (accidental == null) continue;
-      final blackNote = accidental == '#'
-          ? '$letter#$octave'
-          : _flatName(letter, octave);
+      final blackNote =
+          accidental == '#' ? '$letter#$octave' : _flatName(letter, octave);
       final blackMidi = midiOf(blackNote);
       if (blackMidi != null && blackMidi <= midiOf('G5')!) {
         blacks.add(PianoKey(
@@ -65,8 +65,14 @@ class VirtualPianoWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final keys = trainerPianoKeys();
-    final whites = [for (final key in keys) if (!key.black) key];
-    final blacks = [for (final key in keys) if (key.black) key];
+    final whites = [
+      for (final key in keys)
+        if (!key.black) key
+    ];
+    final blacks = [
+      for (final key in keys)
+        if (key.black) key
+    ];
     return LayoutBuilder(
       builder: (context, constraints) {
         final whiteWidth = constraints.maxWidth / whites.length;
@@ -79,7 +85,8 @@ class VirtualPianoWidget extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   for (final key in whites)
-                    Expanded(child: _KeyFace(
+                    Expanded(
+                        child: _KeyFace(
                       pianoKey: key,
                       showLabels: showLabels,
                       active: samePitch(key.note, activeNote ?? ''),
@@ -127,8 +134,15 @@ class _KeyFace extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 1),
       child: Material(
-        color: black ? TrainerPalette.blackKey : TrainerPalette.whiteKey,
-        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(6)),
+        color: active
+            ? TrainerPalette.blue
+            : black
+                ? TrainerPalette.blackKey
+                : TrainerPalette.whiteKey,
+        clipBehavior: Clip.antiAlias,
+        elevation: black || active ? 5 : 1,
+        shadowColor: active ? TrainerPalette.blue : Colors.black,
+        borderRadius: BorderRadius.circular(5),
         child: InkWell(
           key: Key('piano-key-${pianoKey.note}'),
           onTap: onTap,
@@ -139,7 +153,7 @@ class _KeyFace extends StatelessWidget {
                   alignment: Alignment(0, -0.82),
                   child: DecoratedBox(
                     decoration: BoxDecoration(
-                      color: TrainerPalette.blue,
+                      color: TrainerPalette.background,
                       shape: BoxShape.circle,
                     ),
                     child: SizedBox(width: 10, height: 10),
@@ -150,13 +164,19 @@ class _KeyFace extends StatelessWidget {
                   alignment: Alignment.bottomCenter,
                   child: Padding(
                     padding: const EdgeInsets.only(bottom: 6),
-                    child: Text(
-                      keyCaption(pianoKey.note),
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: black ? Colors.white : Colors.black87,
-                        fontSize: 9,
-                        height: 1.1,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        '${SolfegeNotes.display(shortName(pianoKey.note))}\n${pianoKey.note}',
+                        semanticsLabel: keyCaption(pianoKey.note),
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color:
+                              black && !active ? Colors.white : Colors.black87,
+                          fontWeight: FontWeight.w600,
+                          fontSize: black ? 10 : 11,
+                          height: 1.3,
+                        ),
                       ),
                     ),
                   ),

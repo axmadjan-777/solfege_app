@@ -10,6 +10,7 @@ import '../progress/clock.dart';
 import '../progress/practice_attempt.dart';
 import '../progress/progress_store.dart';
 import '../trainers/error_queue.dart';
+import '../widgets/practice_visuals.dart';
 import 'practice_round_screen.dart';
 
 /// PR-16. Пустая очередь не рисуется как ошибка.
@@ -49,23 +50,28 @@ class _ErrorQueueScreenState extends State<ErrorQueueScreen> {
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(title: const Text('Работа над ошибками')),
-      body: Padding(
-        padding: const EdgeInsets.all(24),
-        child: tags.isEmpty
-            ? const Text('Очередь пуста. Новых ошибок нет.')
-            : Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (final tag in tags)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: FilledButton(
-                        onPressed: () => _open(tag),
-                        child: Text(_label(tag)),
-                      ),
-                    ),
-                ],
-              ),
+      body: ListView(
+        children: [
+          PracticeEmblem(
+              tags.isEmpty ? Icons.done_all_rounded : Icons.history_rounded,
+              success: tags.isEmpty,
+              height: 170),
+          if (tags.isEmpty)
+            const Padding(
+                padding: practiceInset,
+                child: Text('Очередь пуста. Новых ошибок нет.',
+                    textAlign: TextAlign.center)),
+          for (final tag in tags)
+            Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                child: Card(
+                    child: ListTile(
+                  onTap: () => _open(tag),
+                  leading: const PracticeIcon(Icons.refresh_rounded),
+                  title: Text(_label(tag)),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                ))),
+        ],
       ),
     );
   }

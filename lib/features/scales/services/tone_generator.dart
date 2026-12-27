@@ -24,15 +24,24 @@ abstract final class ToneGenerator {
     final frequencies = [
       for (final note in midi) 440 * pow(2, (note - 69) / 12).toDouble(),
     ];
-    final voiceVolume = frequencies.isEmpty ? volume : volume / frequencies.length;
+    final voiceVolume =
+        frequencies.isEmpty ? volume : volume / frequencies.length;
     return _generateWav(frequencies, durationMs, voiceVolume);
+  }
+
+  /// Непериодический пример без определённой высоты для сравнения с нотой.
+  static Uint8List noiseExample() {
+    final random = Random(42);
+    return _generateWav(const [], 680, .3,
+        noise: () => random.nextDouble() * 2 - 1);
   }
 
   static Uint8List _generateWav(
     List<double> frequencies,
     int durationMs,
-    double volume,
-  ) {
+    double volume, {
+    double Function()? noise,
+  }) {
     final sampleCount = (_sampleRate * durationMs / 1000).round();
     final dataSize = sampleCount * 2;
     final bytes = BytesBuilder();
@@ -69,7 +78,7 @@ abstract final class ToneGenerator {
     for (var i = 0; i < sampleCount; i++) {
       final t = i / _sampleRate;
       final envelope = min(1.0, i / 800) * max(0.0, 1 - (i / sampleCount));
-      var sample = 0.0;
+      var sample = (noise?.call() ?? 0) * volume * envelope;
       for (final frequency in frequencies) {
         sample += sin(2 * pi * frequency * t) * volume * envelope;
       }

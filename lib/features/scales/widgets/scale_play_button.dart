@@ -17,49 +17,30 @@ class ScalePlayButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final icon = switch (direction) {
-      ScaleDirection.ascending => Icons.arrow_upward_rounded,
-      ScaleDirection.descending => Icons.arrow_downward_rounded,
-      ScaleDirection.upDown => Icons.swap_vert_rounded,
+    final (icon, label) = switch (direction) {
+      ScaleDirection.ascending => (Icons.arrow_upward_rounded, 'Вверх'),
+      ScaleDirection.descending => (Icons.arrow_downward_rounded, 'Вниз'),
+      ScaleDirection.upDown => (Icons.swap_vert_rounded, 'Туда и обратно'),
     };
-
-    final filled = direction == ScaleDirection.ascending;
-
-    return SizedBox(
-      width: double.infinity,
-      child: filled
-          ? ElevatedButton.icon(
-              onPressed: isLoading ? null : onPressed,
-              icon: _buildIcon(icon, filled: true),
-              label: Text(
-                direction.buttonLabel,
-                softWrap: false,
-                overflow: TextOverflow.visible,
-              ),
-            )
-          : OutlinedButton.icon(
-              onPressed: isLoading ? null : onPressed,
-              icon: _buildIcon(icon, filled: false),
-              label: Text(
-                direction.buttonLabel,
-                softWrap: false,
-                overflow: TextOverflow.visible,
-              ),
-            ),
+    return TextButton.icon(
+      onPressed: isLoading ? null : onPressed,
+      style: TextButton.styleFrom(
+        minimumSize: const Size(0, 48),
+        foregroundColor: AppColors.textPrimary,
+        disabledForegroundColor: AppColors.primary,
+        backgroundColor: isLoading
+            ? AppColors.primary.withValues(alpha: .17)
+            : AppColors.surface,
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: const BorderSide(color: AppColors.border)),
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+      ),
+      icon: Icon(isLoading ? Icons.graphic_eq_rounded : icon,
+          size: 18, color: AppColors.primary),
+      label: Text(label,
+          semanticsLabel: direction.buttonLabel,
+          style: const TextStyle(fontSize: 14)),
     );
-  }
-
-  Widget _buildIcon(IconData icon, {required bool filled}) {
-    if (isLoading) {
-      return SizedBox(
-        width: 20,
-        height: 20,
-        child: CircularProgressIndicator(
-          strokeWidth: 2,
-          color: filled ? AppColors.surface : AppColors.primary,
-        ),
-      );
-    }
-    return Icon(icon, size: 20);
   }
 }

@@ -4,6 +4,7 @@ import '../../../core/theme/app_colors.dart';
 import '../progress/clock.dart';
 import '../progress/error_return.dart';
 import '../trainers/daily_mix.dart';
+import '../widgets/practice_visuals.dart';
 
 /// Сводка плана. Если передан `taskBuilder`, «Начать» проводит задания по одному.
 class DailyMixScreen extends StatefulWidget {
@@ -22,7 +23,7 @@ class DailyMixScreen extends StatefulWidget {
 
   final DailyMixPlan plan;
   final Widget Function(MixItem item, ValueChanged<bool> onAnswered)?
-  taskBuilder;
+      taskBuilder;
   final Clock? clock;
   final Duration? sessionLimit;
   final void Function(String tag)? onSameSessionReturn;
@@ -105,58 +106,61 @@ class _DailyMixScreenState extends State<DailyMixScreen> {
   Widget _task() {
     final item = _items[_index];
     final last = _index + 1 >= _items.length;
-    return Stack(
+    return Column(
       children: [
-        KeyedSubtree(
+        Expanded(
+            child: KeyedSubtree(
           key: ValueKey('mix-${item.id}-$_index-$_replay'),
           child: widget.taskBuilder!(item, _accept),
-        ),
+        )),
         if (_returnItem || _answered)
-          Align(
-            alignment: Alignment.bottomCenter,
-            child: IgnorePointer(
-              ignoring: !_answered,
-              child: Material(
-                color: AppColors.background,
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (_returnItem) const Text('Повтор ошибки'),
-                      if (_answered && _lastCorrect == false) ...[
-                        const SizedBox(height: 12),
-                        FilledButton(
-                          onPressed: () => setState(() {
-                            _answered = false;
-                            _lastCorrect = null;
-                            _replay += 1;
-                          }),
-                          child: const Text('Повторить'),
-                        ),
-                      ],
-                      if (_answered) ...[
-                        const SizedBox(height: 12),
-                        FilledButton(
-                          onPressed: () => setState(() {
-                            if (_timeUp && !last) {
-                              _stoppedForTime = true;
-                              _index = _items.length;
-                              return;
-                            }
-                            _index += 1;
-                            _answered = false;
-                            _lastCorrect = null;
-                          }),
-                          child: Text(last || _timeUp ? 'Итог' : 'Дальше'),
-                        ),
-                      ],
-                    ],
+          ConstrainedBox(
+              constraints: BoxConstraints(
+                  maxHeight: MediaQuery.sizeOf(context).height * .40),
+              child: SingleChildScrollView(
+                child: IgnorePointer(
+                  ignoring: !_answered,
+                  child: Material(
+                    color: AppColors.background,
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (_returnItem) const Text('Повтор ошибки'),
+                          if (_answered && _lastCorrect == false) ...[
+                            const SizedBox(height: 12),
+                            FilledButton(
+                              onPressed: () => setState(() {
+                                _answered = false;
+                                _lastCorrect = null;
+                                _replay += 1;
+                              }),
+                              child: const Text('Повторить'),
+                            ),
+                          ],
+                          if (_answered) ...[
+                            const SizedBox(height: 12),
+                            FilledButton(
+                              onPressed: () => setState(() {
+                                if (_timeUp && !last) {
+                                  _stoppedForTime = true;
+                                  _index = _items.length;
+                                  return;
+                                }
+                                _index += 1;
+                                _answered = false;
+                                _lastCorrect = null;
+                              }),
+                              child: Text(last || _timeUp ? 'Итог' : 'Дальше'),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
                   ),
                 ),
-              ),
-            ),
-          ),
+              )),
       ],
     );
   }
@@ -176,44 +180,93 @@ class _DailyMixScreenState extends State<DailyMixScreen> {
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(title: const Text('Ежедневный микс')),
-      body: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (_finished) ...[
-              if (_stoppedForTime) const Text('Время вышло'),
-              Text('Итог: верно $_correct из $_completed'),
-              for (final tag in _tomorrow) Text('Завтра: $tag'),
-              for (final tag in _later)
-                Text('${returnGapLabel(widget.successDays)}: $tag'),
-            ],
-            if (plan.items.isEmpty) const Text('Пока нет должных заданий.'),
-            Text('Заданий: ${plan.items.length}'),
-            Text('Должное: ${plan.countOf(MixBucket.due)}'),
-            Text('Недавнее: ${plan.countOf(MixBucket.recent)}'),
-            Text('Лёгкое: ${plan.countOf(MixBucket.easy)}'),
-            if (canStart && _dueTitles.isNotEmpty) ...[
-              const SizedBox(height: 16),
-              Text('Сначала: ${_dueTitles.first}'),
-              for (final title in _dueTitles.skip(1)) Text('Ещё: $title'),
-            ],
-            if (canStart)
-              for (final title in _recentTitles) Text('Недавно: $title'),
-            if (canStart)
-              for (final title in _easyTitles) Text('Легко: $title'),
-            if (canStart) ...[
-              const SizedBox(height: 16),
-              FilledButton(
-                onPressed: () => setState(() {
-                  _started = true;
-                  _startedAt = widget.clock?.now();
-                }),
-                child: const Text('Начать'),
-              ),
-            ],
-          ],
-        ),
+      body: ListView(
+        padding: const EdgeInsets.only(bottom: 24),
+        children: [
+          if (_finished)
+            PracticeScore(
+                correct: _correct,
+                total: _completed,
+                passed: _correct == _completed)
+          else
+            const PracticeEmblem(Icons.shuffle_rounded, height: 155),
+          Padding(
+              padding: practiceInset,
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (_finished) ...[
+                      if (_stoppedForTime) const Text('Время вышло'),
+                      Text('Итог: верно $_correct из $_completed',
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context).textTheme.titleLarge),
+                      for (final tag in _tomorrow) Text('Завтра: $tag'),
+                      for (final tag in _later)
+                        Text('${returnGapLabel(widget.successDays)}: $tag'),
+                      const SizedBox(height: 18),
+                    ],
+                    if (plan.items.isEmpty)
+                      const Text('Пока нет должных заданий.',
+                          textAlign: TextAlign.center),
+                    Text('Заданий: ${plan.items.length}',
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.headlineSmall),
+                    if (canStart) ...[
+                      const SizedBox(height: 18),
+                      FilledButton(
+                          onPressed: () => setState(() {
+                                _started = true;
+                                _startedAt = widget.clock?.now();
+                              }),
+                          child: const Text('Начать')),
+                    ],
+                    const SizedBox(height: 24),
+                    for (final group in [
+                      (
+                        Icons.history_rounded,
+                        'Должное: ${plan.countOf(MixBucket.due)}',
+                        [
+                          if (canStart && _dueTitles.isNotEmpty) ...[
+                            'Сначала: ${_dueTitles.first}',
+                            for (final title in _dueTitles.skip(1))
+                              'Ещё: $title'
+                          ]
+                        ]
+                      ),
+                      (
+                        Icons.schedule_rounded,
+                        'Недавнее: ${plan.countOf(MixBucket.recent)}',
+                        [
+                          if (canStart)
+                            for (final title in _recentTitles) 'Недавно: $title'
+                        ]
+                      ),
+                      (
+                        Icons.wb_sunny_outlined,
+                        'Лёгкое: ${plan.countOf(MixBucket.easy)}',
+                        [
+                          if (canStart)
+                            for (final title in _easyTitles) 'Легко: $title'
+                        ]
+                      ),
+                    ])
+                      Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: Card(
+                              child: ListTile(
+                            leading: PracticeIcon(group.$1),
+                            title: Text(group.$2),
+                            subtitle: group.$3.isEmpty
+                                ? null
+                                : Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                        for (final line in group.$3) Text(line)
+                                      ]),
+                          ))),
+                  ])),
+        ],
       ),
     );
   }

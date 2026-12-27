@@ -1,5 +1,6 @@
 import 'package:audioplayers/audioplayers.dart';
 
+import '../../../core/widgets/wave_pulse.dart';
 import '../logic/note_pitch.dart';
 
 abstract interface class NotePlayer {
@@ -55,6 +56,7 @@ class AssetNotePlayer implements NotePlayer {
       await _backend.stop();
       if (_disposed || request != _request) return;
       await _backend.playAsset(path);
+      if (!_disposed && request == _request) WavePulse.hit();
     });
     // A failed request remains visible to its caller, while the next request
     // can still retry playback.

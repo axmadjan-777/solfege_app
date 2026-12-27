@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/widgets/wave_field.dart';
 import '../models/musician_level.dart';
 import '../models/onboarding_data.dart';
+import '../widgets/auth_layout.dart';
 import '../widgets/musician_level_card.dart';
 import '../widgets/onboarding_scaffold.dart';
 import 'auth_screen.dart';
@@ -25,8 +27,9 @@ class _OnboardingLevelScreenState extends State<OnboardingLevelScreen> {
     if (_selectedLevel == null) return;
 
     Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => AuthScreen(
+      authRoute(
+        context,
+        (_) => AuthScreen(
           onboardingData: widget.onboardingData.copyWith(
             musicianLevel: _selectedLevel,
           ),
@@ -39,24 +42,28 @@ class _OnboardingLevelScreenState extends State<OnboardingLevelScreen> {
   Widget build(BuildContext context) {
     return OnboardingScaffold(
       title: 'Ваш уровень',
-      subtitle: 'Выберите вариант, который лучше всего описывает ваш опыт',
+      subtitle: 'Выберите, что вам ближе',
       currentStep: 3,
       totalSteps: 3,
       nextLabel: 'Продолжить',
       onBack: () => Navigator.of(context).pop(),
       onNext: _goNext,
       canGoNext: _selectedLevel != null,
-      child: ListView.separated(
-        itemCount: MusicianLevel.values.length,
-        separatorBuilder: (_, __) => const SizedBox(height: 12),
-        itemBuilder: (context, index) {
-          final level = MusicianLevel.values[index];
-          return MusicianLevelCard(
-            level: level,
-            isSelected: _selectedLevel == level,
-            onTap: () => setState(() => _selectedLevel = level),
-          );
-        },
+      waveIntensity: .9 + (_selectedLevel?.index ?? 0) * .1,
+      child: Column(
+        children: [
+          for (final level in MusicianLevel.values) ...[
+            if (level != MusicianLevel.values.first) const SizedBox(height: 11),
+            MusicianLevelCard(
+              level: level,
+              isSelected: _selectedLevel == level,
+              onTap: () {
+                setState(() => _selectedLevel = level);
+                WavePulse.hit();
+              },
+            ),
+          ],
+        ],
       ),
     );
   }

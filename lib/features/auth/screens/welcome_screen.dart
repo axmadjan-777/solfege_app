@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../models/onboarding_data.dart';
+import '../widgets/auth_layout.dart';
+import '../widgets/primary_auth_button.dart';
 import 'login_screen.dart';
 import 'onboarding_name_screen.dart';
 
@@ -10,75 +12,73 @@ class WelcomeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Spacer(),
-              Container(
-                width: 64,
-                height: 64,
-                decoration: BoxDecoration(
-                  color: AppColors.primary.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(18),
-                ),
-                child: const Icon(
-                  Icons.music_note_rounded,
-                  color: AppColors.primary,
-                  size: 32,
-                ),
-              ),
-              const SizedBox(height: 24),
-              Text(
-                'Сольфеджио',
-                style: Theme.of(context).textTheme.displaySmall,
-              ),
-              const SizedBox(height: 12),
-              Text(
-                'Тренируй слух, изучай гаммы и развивай музыкальное мышление',
-                style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+    final theme = Theme.of(context).textTheme;
+    return AuthViewport(builder: (context, size) {
+      final compact = size.height < 670;
+      return Padding(
+        padding: EdgeInsets.only(top: compact ? 20 : 42, bottom: 10),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(Icons.graphic_eq_rounded, size: 27),
+                const SizedBox(width: 8),
+                Flexible(child: Text('Сольфеджио', style: theme.titleLarge)),
+              ],
+            ),
+            AuthWave(
+                height: (size.height - 424).clamp(115.0, 420.0), open: true),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Column(children: [
+                Text('Развивайте\nслух',
+                    textAlign: TextAlign.center,
+                    style: theme.displaySmall?.copyWith(
+                      fontSize: compact || size.width < 375 ? 39 : 48,
+                      height: 1.03,
+                      letterSpacing: -1.65,
+                    )),
+                const SizedBox(height: 16),
+                Text(
+                    'Учитесь узнавать ноты, различать интервалы и чувствовать ритм.',
+                    textAlign: TextAlign.center,
+                    style: theme.bodyLarge?.copyWith(
+                      fontSize: 17,
                       color: AppColors.textSecondary,
+                    )),
+              ]),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(22, 24, 22, 0),
+              child: Column(
+                children: [
+                  PrimaryAuthButton(
+                    label: 'Начать',
+                    onPressed: () => Navigator.of(context).push(
+                      authRoute(
+                          context,
+                          (_) => const OnboardingNameScreen(
+                              onboardingData: OnboardingData())),
                     ),
+                  ),
+                  const SizedBox(height: 6),
+                  TextButton(
+                    onPressed: () => Navigator.of(context).push(
+                      authRoute(
+                          context,
+                          (_) => const LoginScreen(
+                              onboardingData: OnboardingData())),
+                    ),
+                    child: const Text('Уже есть аккаунт? Войти'),
+                  ),
+                ],
               ),
-              const Spacer(),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const OnboardingNameScreen(
-                          onboardingData: OnboardingData(),
-                        ),
-                      ),
-                    );
-                  },
-                  child: const Text('Начать'),
-                ),
-              ),
-              const SizedBox(height: 12),
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton(
-                  onPressed: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const LoginScreen(
-                          onboardingData: OnboardingData(),
-                        ),
-                      ),
-                    );
-                  },
-                  child: const Text('Уже есть аккаунт? Войти'),
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
-      ),
-    );
+      );
+    });
   }
 }

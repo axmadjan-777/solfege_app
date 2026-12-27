@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
 import '../audio/practice_audio_player.dart';
 import '../trainers/interval_ear.dart';
+import '../widgets/practice_controls.dart';
 import '../widgets/sound_replay_button.dart';
+import '../../../core/widgets/wave_field.dart';
 
 /// Стадии 4–8. Имя интервала считается по числу полутонов, не по подписи кнопки.
 class IntervalChoiceScreen extends StatefulWidget {
@@ -71,6 +73,7 @@ class _IntervalChoiceScreenState extends State<IntervalChoiceScreen> {
       }
     }
     setState(() => _feedback = correct ? 'Верно' : 'Пока не то');
+    WavePulse.hit(success: correct);
     widget.onAnswered(correct);
   }
 
@@ -82,19 +85,17 @@ class _IntervalChoiceScreenState extends State<IntervalChoiceScreen> {
         title: Text(widget.harmonic ? 'Гармонический интервал' : 'Интервал'),
       ),
       body: ListView(
-        padding: const EdgeInsets.all(24),
         children: [
           SoundReplayButton(remaining: _replays, onPressed: _replay),
           const SizedBox(height: 12),
-          for (final label in widget.labels)
+          Padding(
+            padding: const EdgeInsets.all(20),
+            child: AnswerGrid(options: widget.labels, onPick: _choose),
+          ),
+          if (_feedback != null)
             Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: FilledButton(
-                onPressed: () => _choose(label),
-                child: Text(label),
-              ),
-            ),
-          if (_feedback != null) Text(_feedback!),
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Text(_feedback!, textAlign: TextAlign.center)),
         ],
       ),
     );

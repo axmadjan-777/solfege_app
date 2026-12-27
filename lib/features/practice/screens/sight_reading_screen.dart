@@ -5,7 +5,9 @@ import '../../scales/utils/solfege_notes.dart';
 import '../audio/audio_sequence.dart';
 import '../audio/practice_audio_player.dart';
 import '../trainers/sight_reading.dart';
+import '../widgets/practice_controls.dart';
 import '../widgets/sound_replay_button.dart';
+import '../../../core/widgets/wave_field.dart';
 
 /// Стадия 1 PR-13: четыре ноты, только высота.
 class SightReadingScreen extends StatefulWidget {
@@ -58,6 +60,7 @@ class _SightReadingScreenState extends State<SightReadingScreen> {
       return;
     }
     _index += 1;
+    WavePulse.hit(success: _index == widget.phrase.degrees.length);
     if (_index == widget.phrase.degrees.length) widget.onFinished(true);
     setState(() {});
   }
@@ -67,27 +70,20 @@ class _SightReadingScreenState extends State<SightReadingScreen> {
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(title: const Text('4 такта, только высота')),
-      body: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            SoundReplayButton(remaining: _replays, onPressed: _replay),
-            const SizedBox(height: 12),
-            Text('Сыграно $_index из ${widget.phrase.degrees.length}'),
-            const SizedBox(height: 12),
-            for (final name in SolfegeNotes.naturalNames)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: FilledButton(
-                  onPressed: () =>
-                      _tap(SolfegeNotes.naturalNames.indexOf(name) + 1),
-                  child: Text(name),
-                ),
-              ),
-            if (_wrong) const Text('Пока не то'),
-          ],
-        ),
+      body: ListView(
+        children: [
+          SoundReplayButton(remaining: _replays, onPressed: _replay),
+          const SizedBox(height: 12),
+          Text('Сыграно $_index из ${widget.phrase.degrees.length}',
+              textAlign: TextAlign.center),
+          Padding(
+            padding: const EdgeInsets.all(20),
+            child: AnswerGrid(
+                options: SolfegeNotes.naturalNames,
+                onPick: (o) => _tap(SolfegeNotes.naturalNames.indexOf(o) + 1)),
+          ),
+          if (_wrong) const Text('Пока не то', textAlign: TextAlign.center),
+        ],
       ),
     );
   }

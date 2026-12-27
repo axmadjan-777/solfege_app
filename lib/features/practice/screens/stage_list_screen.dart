@@ -9,6 +9,7 @@ import '../progress/attempt.dart';
 import '../progress/progress_store.dart';
 import '../progress/stage_progress.dart';
 import '../trainers/stage_catalog.dart';
+import '../widgets/practice_visuals.dart';
 import 'stage_run_screen.dart';
 import 'practice_round_screen.dart';
 
@@ -42,44 +43,115 @@ class _StageListScreenState extends State<StageListScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final offers = stageOffers(widget.set, _passed);
+    final passed = _passed;
+    final offers = stageOffers(widget.set, passed);
+    final current = offers
+        .where((o) => o.access == StageAccess.open && !passed.contains(o.stage))
+        .firstOrNull;
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(title: Text(widget.set.title)),
-      body: ListView(
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        children: [
-          if (widget.progress != null &&
-              offers.any((offer) => offer.access != StageAccess.soon))
-            ListTile(
-              key: const Key('practice-review'),
-              title: const Text('Повторение и холодная проверка'),
-              subtitle: const Text(
-                'Проверка освоения после отложенного повторения',
-              ),
-              onTap: _openReview,
+      appBar: AppBar(title: const Text('Практика')),
+      body: SafeArea(
+        top: false,
+        child: ListView(
+          padding: const EdgeInsets.only(bottom: 24),
+          children: [
+            PracticeHeading(
+              title: widget.set.title,
+              caption: 'Этапов: ${offers.length}',
             ),
-          for (final offer in offers) ...[
-            ListTile(
-              key: Key('stage-${widget.set.id}-${offer.stage}'),
-              title: Text(offer.title),
-              subtitle: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(_label(offer.access)),
-                  if (offer.unavailableReason != null)
-                    Text(offer.unavailableReason!),
-                ],
+            for (final (i, offer) in offers.indexed) ...[
+              Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 20, vertical: 2),
+                child: _stage(
+                  offer,
+                  selected: offer == current,
+                  passed: passed.contains(offer.stage),
+                  previous: offers
+                      .take(i)
+                      .where((o) => o.access != StageAccess.soon)
+                      .lastOrNull,
+                ),
               ),
-              enabled: offer.access == StageAccess.open,
-              onTap: offer.access == StageAccess.open
-                  ? () => _open(offer.stage)
-                  : null,
-            ),
-            if (offer.access == StageAccess.open)
-              ..._reviewActions(offer.stage),
+              if (offer.access == StageAccess.open)
+                ..._reviewActions(offer.stage),
+            ],
+            if (widget.progress != null &&
+                offers.any((offer) => offer.access != StageAccess.soon))
+              ListTile(
+                key: const Key('practice-review'),
+                leading: const PracticeIcon(Icons.history_rounded),
+                title: const Text('Повторение и холодная проверка'),
+                subtitle: const Text(
+                    'Проверка освоения после отложенного повторения'),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: _openReview,
+              ),
           ],
-        ],
+        ),
+      ),
+    );
+  }
+
+  Widget _stage(StageOffer offer,
+      {required bool selected,
+      required bool passed,
+      required StageOffer? previous}) {
+    final available = offer.access == StageAccess.open;
+    final color = selected
+        ? AppColors.primary
+        : passed
+            ? AppColors.success
+            : AppColors.textSecondary;
+    final label =
+        passed && available ? 'Пройдено · Повторить' : _label(offer.access);
+    final reason = offer.unavailableReason ??
+        (offer.access == StageAccess.locked && previous != null
+            ? 'Сначала пройдите этап ${previous.stage}'
+            : null);
+    return Material(
+      clipBehavior: Clip.antiAlias,
+      color: selected ? const Color(0xFF282340) : Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(22),
+        side: selected
+            ? const BorderSide(color: AppColors.primary)
+            : BorderSide.none,
+      ),
+      child: ListTile(
+        key: Key('stage-${widget.set.id}-${offer.stage}'),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+        horizontalTitleGap: 12,
+        minVerticalPadding: selected ? 16 : 9,
+        leading: CircleAvatar(
+          radius: 18,
+          backgroundColor: Color.alphaBlend(
+              color.withValues(alpha: .13), AppColors.background),
+          foregroundColor: color,
+          child: selected
+              ? const Icon(Icons.graphic_eq_rounded, size: 21)
+              : passed
+                  ? const Icon(Icons.check_rounded, size: 21)
+                  : Text('${offer.stage}'),
+        ),
+        title: Text(offer.title),
+        subtitle: Text(reason == null ? label : '$label · $reason',
+            style: TextStyle(color: color, fontSize: 13)),
+        trailing: selected
+            ? const CircleAvatar(
+                backgroundColor: AppColors.primary,
+                foregroundColor: AppColors.textOnAccent,
+                child: Icon(Icons.play_arrow_rounded))
+            : Icon(
+                available
+                    ? Icons.replay_rounded
+                    : offer.access == StageAccess.soon
+                        ? Icons.schedule_rounded
+                        : Icons.lock_outline_rounded,
+                size: 18),
+        enabled: available,
+        onTap: available ? () => _open(offer.stage) : null,
       ),
     );
   }

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../scales/utils/staff_paint_helpers.dart';
+import '../../scales/utils/solfege_notes.dart';
 import '../logic/note_pitch.dart';
 import '../logic/staff_geometry.dart';
 import 'trainer_palette.dart';
@@ -29,7 +31,16 @@ class _SheetMusicWidgetState extends State<SheetMusicWidget>
   late final AnimationController _pulse = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 700),
-  )..repeat(reverse: true);
+  );
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _pulse.stop();
+    } else if (!_pulse.isAnimating) {
+      _pulse.repeat(reverse: true);
+    }
+  }
 
   @override
   void dispose() {
@@ -86,12 +97,14 @@ class _StaffPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final linePaint = Paint()
-      ..color = lineColor
+      ..color = lineColor.withValues(alpha: .46)
       ..strokeWidth = 1;
     for (var i = 0; i < 5; i++) {
       final y = _top + i * lineGap;
-      canvas.drawLine(Offset(28, y), Offset(size.width - 8, y), linePaint);
+      canvas.drawLine(Offset(2, y), Offset(size.width - 8, y), linePaint);
     }
+    StaffPaintHelpers.drawTrebleClef(
+        canvas, StaffPaintConfig(topPadding: _top, lineGap: lineGap));
     final count = notes.length;
     if (count == 0) return;
     const start = 56.0;
@@ -114,6 +127,13 @@ class _StaffPainter extends CustomPainter {
         width: 16 * scale,
         height: 11 * scale,
       );
+      if (active) {
+        canvas.drawOval(
+            head.inflate(2),
+            Paint()
+              ..color = color.withValues(alpha: .65)
+              ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6));
+      }
       canvas.drawOval(head, Paint()..color = color);
       canvas.drawLine(
         Offset(x + 7 * scale, y),
@@ -137,12 +157,18 @@ class _StaffPainter extends CustomPainter {
   void _label(Canvas canvas, String note, double x, double baseline) {
     final painter = TextPainter(
       text: TextSpan(
-        text: shortName(note),
-        style: const TextStyle(color: TrainerPalette.muted, fontSize: 11),
+        text: SolfegeNotes.display(shortName(note)),
+        style: const TextStyle(
+            fontFamily: 'Onest',
+            fontFamilyFallback: ['NotoMusic'],
+            height: 1.12,
+            color: TrainerPalette.muted,
+            fontSize: 11),
       ),
       textDirection: TextDirection.ltr,
     )..layout();
-    painter.paint(canvas, Offset(x - painter.width / 2, baseline - painter.height));
+    painter.paint(
+        canvas, Offset(x - painter.width / 2, baseline - painter.height));
   }
 
   @override
@@ -150,6 +176,9 @@ class _StaffPainter extends CustomPainter {
     return oldDelegate.pulse != pulse ||
         oldDelegate.activeIndex != activeIndex ||
         oldDelegate.solvedCount != solvedCount ||
+        oldDelegate.positions != positions ||
+        oldDelegate.lineGap != lineGap ||
+        oldDelegate.lineColor != lineColor ||
         oldDelegate.notes != notes;
   }
 }

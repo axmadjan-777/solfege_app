@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../widgets/practice_visuals.dart';
 import '../../curriculum/data/curriculum_catalog.dart';
 import '../audio/practice_audio_player.dart';
 import '../progress/clock.dart';
@@ -238,23 +239,19 @@ class MelodyFollowup extends StatelessWidget {
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(title: const Text('Мелодический диктант')),
-      body: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(closed
-                ? 'Фраза 1–3–5–1 кончается на тонике'
-                : 'Фраза не закрыта'),
-            const SizedBox(height: 12),
-            FilledButton(
-                onPressed: () => onAnswered?.call(closed),
-                child: const Text('на тонике')),
-            FilledButton(
-                onPressed: () => onAnswered?.call(!closed),
-                child: const Text('на II')),
-          ],
-        ),
+      body: PracticeSheet(
+        children: [
+          Text(closed
+              ? 'Фраза 1–3–5–1 кончается на тонике'
+              : 'Фраза не закрыта'),
+          const SizedBox(height: 12),
+          OutlinedButton(
+              onPressed: () => onAnswered?.call(closed),
+              child: const Text('на тонике')),
+          OutlinedButton(
+              onPressed: () => onAnswered?.call(!closed),
+              child: const Text('на II')),
+        ],
       ),
     );
   }
@@ -271,21 +268,17 @@ class CadenceFollowup extends StatelessWidget {
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(title: const Text('Каденция')),
-      body: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(authentic ? 'V–I — автентическая' : 'Каденция не узнана'),
-            const SizedBox(height: 12),
-            FilledButton(
-                onPressed: () => onAnswered?.call(authentic),
-                child: const Text('автентическая')),
-            FilledButton(
-                onPressed: () => onAnswered?.call(!authentic),
-                child: const Text('половинная')),
-          ],
-        ),
+      body: PracticeSheet(
+        children: [
+          Text(authentic ? 'V–I — автентическая' : 'Каденция не узнана'),
+          const SizedBox(height: 12),
+          OutlinedButton(
+              onPressed: () => onAnswered?.call(authentic),
+              child: const Text('автентическая')),
+          OutlinedButton(
+              onPressed: () => onAnswered?.call(!authentic),
+              child: const Text('половинная')),
+        ],
       ),
     );
   }
@@ -302,20 +295,16 @@ class SingFollowup extends StatelessWidget {
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(title: const Text('Пение')),
-      body: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(report
-                ? '${singPrompt('tonic')}. Это самоотчёт'
-                : 'Оценка включена'),
-            const SizedBox(height: 12),
-            FilledButton(
-                onPressed: () => onAnswered?.call(true),
-                child: const Text('Я спел')),
-          ],
-        ),
+      body: PracticeSheet(
+        children: [
+          Text(report
+              ? '${singPrompt('tonic')}. Это самоотчёт'
+              : 'Оценка включена'),
+          const SizedBox(height: 12),
+          OutlinedButton(
+              onPressed: () => onAnswered?.call(true),
+              child: const Text('Я спел')),
+        ],
       ),
     );
   }

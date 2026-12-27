@@ -31,7 +31,9 @@ class _ShakeFeedbackState extends State<ShakeFeedback>
   @override
   void didUpdateWidget(ShakeFeedback oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.tick != oldWidget.tick && widget.tone == FeedbackTone.wrong) {
+    if (widget.tick != oldWidget.tick &&
+        widget.tone == FeedbackTone.wrong &&
+        !MediaQuery.disableAnimationsOf(context)) {
       _shake.forward(from: 0);
     }
   }
@@ -48,24 +50,25 @@ class _ShakeFeedbackState extends State<ShakeFeedback>
     final color = switch (widget.tone) {
       FeedbackTone.correct => TrainerPalette.green,
       FeedbackTone.wrong => TrainerPalette.red,
-      FeedbackTone.info => const Color(0xFF3A3A3C),
+      FeedbackTone.info => TrainerPalette.blue,
     };
     return AnimatedBuilder(
       animation: _shake,
       builder: (context, child) {
-        final dx = math.sin(_shake.value * math.pi * 6) * 7 * (1 - _shake.value);
+        final dx =
+            math.sin(_shake.value * math.pi * 6) * 7 * (1 - _shake.value);
         return Transform.translate(offset: Offset(dx, 0), child: child);
       },
       child: Container(
         key: const Key('trainer-feedback'),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
-          color: color,
+          color: color.withValues(alpha: .12),
           borderRadius: BorderRadius.circular(10),
         ),
         child: Text(
           widget.text,
-          style: const TextStyle(color: Colors.white, fontSize: 13),
+          style: TextStyle(color: color, fontSize: 14),
         ),
       ),
     );

@@ -160,10 +160,13 @@ class KeyboardTemplate extends StatelessWidget {
                     child: FilledButton(
                       style: FilledButton.styleFrom(
                         backgroundColor: AppColors.darkCard,
+                        foregroundColor: AppColors.textPrimary,
+                        padding: EdgeInsets.zero,
+                        side: const BorderSide(color: AppColors.border),
                         minimumSize: const Size(48, 44),
                       ),
                       onPressed: () => _answer(note.midi),
-                      child: Text(note.label),
+                      child: FittedBox(fit: BoxFit.scaleDown, child: Text(note.label)),
                     ),
                   ),
                 ),
@@ -178,8 +181,15 @@ class KeyboardTemplate extends StatelessWidget {
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 2),
                   child: OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      padding: EdgeInsets.zero,
+                      backgroundColor: AppColors.textPrimary,
+                      foregroundColor: AppColors.textOnAccent,
+                      minimumSize: const Size(0, 68),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+                    ),
                     onPressed: () => _answer(note.midi),
-                    child: Text(note.label),
+                    child: FittedBox(fit: BoxFit.scaleDown, child: Text(note.label)),
                   ),
                 ),
               ),

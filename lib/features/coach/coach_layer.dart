@@ -56,8 +56,7 @@ class _CoachTargetState extends State<CoachTarget> {
 extension CoachTargets on CoachController {
   static final _keys = Expando<Map<String, GlobalKey>>();
 
-  Map<String, GlobalKey> get _registry =>
-      _keys[this] ??= <String, GlobalKey>{};
+  Map<String, GlobalKey> get _registry => _keys[this] ??= <String, GlobalKey>{};
 
   void register(String id, GlobalKey key) {
     _registry[id] = key;
@@ -158,7 +157,10 @@ class _CoachOverlayState extends State<CoachOverlay> {
             child: LayoutBuilder(
               builder: (context, constraints) {
                 final size = Size(constraints.maxWidth, constraints.maxHeight);
-                final hole = _hole?.inflate(10).intersect(Offset.zero & size);
+                _measureSoon();
+                final clipped = _hole?.inflate(8).intersect(Offset.zero & size);
+                final hole =
+                    clipped == null || clipped.isEmpty ? null : clipped;
                 return Stack(
                   children: [
                     if (hole != null) ..._dim(size, hole),
@@ -169,7 +171,7 @@ class _CoachOverlayState extends State<CoachOverlay> {
                           child: DecoratedBox(
                             decoration: BoxDecoration(
                               border: Border.fromBorderSide(
-                                BorderSide(color: AppColors.coral, width: 3),
+                                BorderSide(color: AppColors.primary, width: 2),
                               ),
                               borderRadius:
                                   BorderRadius.all(Radius.circular(16)),
@@ -202,56 +204,73 @@ class _CoachOverlayState extends State<CoachOverlay> {
             child: GestureDetector(
               onTap: () {},
               behavior: HitTestBehavior.opaque,
-              child: const ColoredBox(color: Color(0x8C0B0B0B)),
+              child: const ColoredBox(color: Color(0xAA080918)),
             ),
           ),
     ];
   }
 
   Widget _card(Size size, Rect? hole, CoachStep step, CoachController coach) {
-    final atBottom = hole == null || hole.center.dy < size.height * 0.5;
+    final padding = MediaQuery.paddingOf(context);
+    final top = padding.top + 16;
+    final bottom = padding.bottom + 16;
+    final atBottom = hole == null || hole.center.dy < size.height * .5;
+    final room = atBottom
+        ? size.height - bottom - (hole?.bottom ?? top)
+        : hole.top - top;
     final index = coach.index + 1;
     return Positioned(
       left: 16,
       right: 16,
-      top: atBottom ? null : 24,
-      bottom: atBottom ? 24 : null,
+      top: atBottom ? null : top,
+      bottom: atBottom ? bottom : null,
       child: Material(
         key: const Key('coach-card'),
         color: AppColors.surface,
         elevation: 8,
-        borderRadius: BorderRadius.circular(20),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                'Шаг $index из ${coach.steps.length}',
-                style: const TextStyle(color: AppColors.textSecondary),
-              ),
-              const SizedBox(height: 4),
-              Text(step.title, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w600)),
-              const SizedBox(height: 8),
-              Text(step.body),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  TextButton(
-                    onPressed: coach.skip,
-                    child: const Text('Пропустить'),
-                  ),
-                  const Spacer(),
-                  if (!step.waitsForAction)
-                    FilledButton(
-                      key: const Key('coach-next'),
-                      onPressed: coach.advance,
-                      child: Text(step.primary),
-                    ),
-                ],
-              ),
-            ],
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(24),
+            side: const BorderSide(color: AppColors.border)),
+        clipBehavior: Clip.antiAlias,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+              maxHeight: (room - 10).clamp(96.0, double.infinity)),
+          child: SingleChildScrollView(
+            key: ValueKey(index),
+            padding: const EdgeInsets.fromLTRB(18, 16, 18, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                LinearProgressIndicator(
+                    value: index / coach.steps.length,
+                    minHeight: 4,
+                    borderRadius: BorderRadius.circular(4)),
+                const SizedBox(height: 12),
+                Text('Шаг $index из ${coach.steps.length}',
+                    style: const TextStyle(
+                        color: AppColors.primary, fontSize: 13)),
+                const SizedBox(height: 4),
+                Text(step.title, style: Theme.of(context).textTheme.titleLarge),
+                const SizedBox(height: 8),
+                Text(step.body, style: Theme.of(context).textTheme.bodyMedium),
+                const SizedBox(height: 8),
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    TextButton(
+                        onPressed: coach.skip, child: const Text('Пропустить')),
+                    if (!step.waitsForAction)
+                      FilledButton(
+                        key: const Key('coach-next'),
+                        onPressed: coach.advance,
+                        child: Text(step.primary),
+                      ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),

@@ -51,6 +51,16 @@ Flutter-клиент показывает экраны, загружает вс�
 | ИИ | Чат с музыкальным помощником | [AiChatScreen](../lib/features/ai/screens/ai_chat_screen.dart) |
 | Профиль | Данные вошедшего пользователя и карточки нотного тренажёра | [ProfileScreen](../lib/features/profile/screens/profile_screen.dart), [NoteTrainerScreen](../lib/features/note_trainer/screens/note_trainer_screen.dart) |
 
+Приложение использует [тему «Волна»](../lib/core/theme/app_theme.dart)
+и локальные шрифты Manrope, Onest и Noto Music. На широком экране область приложения
+ограничена 640 логическими пикселями. Вкладки сохраняют своё состояние
+в IndexedStack. [WaveMotion](../lib/core/widgets/wave_field.dart) обновляет
+видимые волны общим таймером кадров. Когда пользователь отключает анимацию,
+волны остаются статичными. [WavePulse](../lib/core/widgets/wave_pulse.dart)
+вычисляет огибающую громкости из синтезируемого WAV. Для клавиш, готовых
+аудиозаписей и обратной связи используются короткие импульсы. Микрофон
+и данные о верном ответе для отрисовки не нужны.
+
 При первом входе [CoachController](../lib/features/coach/coach_controller.dart)
 и [CoachOverlay](../lib/features/coach/coach_layer.dart) показывают восемь шагов
 по теории, первому уроку и карте практики. Пропуск или завершение сохраняется

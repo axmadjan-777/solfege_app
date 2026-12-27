@@ -5,6 +5,7 @@ import '../models/scale.dart';
 import '../utils/key_signature_lookup.dart';
 import '../utils/scale_harmony.dart';
 import '../utils/staff_paint_helpers.dart';
+import '../utils/solfege_notes.dart';
 import '../utils/treble_staff_layout.dart';
 
 class ScaleStaffCard extends StatelessWidget {
@@ -310,7 +311,12 @@ class _TriadStaffPainter extends CustomPainter {
       final label = TextPainter(
         text: TextSpan(
           text: labels[i],
-          style: const TextStyle(fontSize: 8, color: AppColors.textMuted),
+          style: const TextStyle(
+              fontFamily: 'Onest',
+              fontFamilyFallback: ['NotoMusic'],
+              height: 1.16,
+              fontSize: 8,
+              color: AppColors.textMuted),
         ),
         textDirection: TextDirection.ltr,
       )..layout();
@@ -322,4 +328,111 @@ class _TriadStaffPainter extends CustomPainter {
   bool shouldRepaint(covariant _TriadStaffPainter oldDelegate) {
     return oldDelegate.midiNotes != midiNotes;
   }
+}
+
+/// Верхний стан следует текущей ноте. Учебная схема с разрешениями и
+/// обращениями ниже остаётся доступной независимо от проигрывания.
+class ScalePlaybackStaff extends StatelessWidget {
+  const ScalePlaybackStaff(
+      {super.key,
+      required this.scale,
+      this.activeIndex,
+      this.descending = false});
+
+  final Scale scale;
+  final int? activeIndex;
+  final bool descending;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: 'Ноты: ${scale.notes.join(', ')}',
+      child: SizedBox(
+        height: 141,
+        child: CustomPaint(
+          painter: _PlaybackStaffPainter(scale, activeIndex, descending),
+        ),
+      ),
+    );
+  }
+}
+
+class _PlaybackStaffPainter extends CustomPainter {
+  _PlaybackStaffPainter(this.scale, this.activeIndex, this.descending);
+  final Scale scale;
+  final int? activeIndex;
+  final bool descending;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const config = StaffPaintConfig(lineGap: 13, topPadding: 33);
+    final keyCount = KeySignatureLookup.forScale(scale).signCount;
+    final left = config.leftInset(keyCount);
+    final step = (size.width - left - 4) / 8;
+    final midis = descending && scale.descendingMidiNotes != null
+        ? [...scale.descendingMidiNotes!.reversed, scale.midiNotes.first + 12]
+        : [...scale.midiNotes, scale.midiNotes.first + 12];
+    final names = descending && scale.descendingNotes != null
+        ? [...scale.descendingNotes!.reversed, scale.notes.first]
+        : [...scale.notes, scale.notes.first];
+    StaffPaintHelpers.drawStaffLines(canvas, size, config, 0);
+    StaffPaintHelpers.drawTrebleClef(canvas, config);
+    StaffPaintHelpers.drawKeySignature(canvas, scale, config);
+    for (final (i, midi) in midis.indexed) {
+      final x = left + (i + .5) * step;
+      final y = TrebleStaffLayout.yForWrittenNote(
+        midi,
+        names[i],
+        topPadding: config.topPadding,
+        lineGap: config.lineGap,
+      );
+      final active = i == activeIndex;
+      final color = active ? AppColors.primary : AppColors.textPrimary;
+      final paint = Paint()
+        ..color = color
+        ..strokeWidth = 1.7;
+      StaffPaintHelpers.drawLedgerLines(canvas, x, y, config);
+      if (active) {
+        canvas.drawCircle(
+            Offset(x, y),
+            14,
+            Paint()
+              ..color = color.withValues(alpha: .5)
+              ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8));
+      }
+      final above = y <= config.topPadding + 2 * config.lineGap;
+      final stemX = x + (above ? -6.5 : 6.5);
+      canvas.drawLine(
+          Offset(stemX, y), Offset(stemX, y + (above ? 34 : -34)), paint);
+      canvas.save();
+      canvas.translate(x, y);
+      canvas.rotate(-.30);
+      canvas.drawOval(
+          Rect.fromCenter(center: Offset.zero, width: 15, height: 11), paint);
+      canvas.restore();
+      final name = TextPainter(
+        text: TextSpan(
+            text: SolfegeNotes.display(names[i]),
+            style: TextStyle(
+                fontFamily: 'Onest',
+                fontFamilyFallback: const ['NotoMusic'],
+                height: 1.16,
+                fontSize: 13,
+                color: color)),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      final factor = ((step - 2) / name.width).clamp(.65, 1.0);
+      canvas.save();
+      canvas.translate(x, size.height - 21);
+      canvas.scale(factor);
+      name.paint(canvas, Offset(-name.width / 2, 0));
+      canvas.restore();
+    }
+  }
+
+  @override
+  bool shouldRepaint(_PlaybackStaffPainter oldDelegate) =>
+      oldDelegate.scale != scale ||
+      oldDelegate.activeIndex != activeIndex ||
+      oldDelegate.descending != descending;
 }

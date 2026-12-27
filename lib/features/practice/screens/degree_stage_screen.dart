@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
 import '../audio/practice_audio_player.dart';
 import '../trainers/degree_dictation.dart';
+import '../widgets/practice_controls.dart';
 import '../widgets/sound_replay_button.dart';
+import '../../../core/widgets/wave_field.dart';
 
 /// Стадия 1 PR-01: каденция, затем «вернулось домой» или «висит в воздухе».
 class DegreeStageScreen extends StatefulWidget {
@@ -60,6 +62,7 @@ class _DegreeStageScreenState extends State<DegreeStageScreen> {
     setState(
       () => _feedback = correct ? widget.feedbackCorrect : widget.feedbackError,
     );
+    WavePulse.hit(success: correct);
     widget.onAnswered(correct);
   }
 
@@ -68,30 +71,22 @@ class _DegreeStageScreenState extends State<DegreeStageScreen> {
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(title: const Text('Ступеневый диктант')),
-      body: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            SoundReplayButton(remaining: _replays, onPressed: _replay),
-            const SizedBox(height: 12),
-            const Text('Ноты скрыты до ответа'),
-            const SizedBox(height: 16),
-            FilledButton(
-              onPressed: () => _choose(true),
-              child: const Text('вернулось домой'),
-            ),
-            const SizedBox(height: 8),
-            FilledButton(
-              onPressed: () => _choose(false),
-              child: const Text('висит в воздухе'),
-            ),
-            if (_feedback != null) ...[
-              const SizedBox(height: 16),
-              Text(_feedback!),
-            ],
-          ],
-        ),
+      body: ListView(
+        children: [
+          SoundReplayButton(remaining: _replays, onPressed: _replay),
+          const SizedBox(height: 12),
+          const Text('Ноты скрыты до ответа', textAlign: TextAlign.center),
+          Padding(
+            padding: const EdgeInsets.all(20),
+            child: AnswerGrid(
+                options: const ['вернулось домой', 'висит в воздухе'],
+                onPick: (o) => _choose(o == 'вернулось домой')),
+          ),
+          if (_feedback != null)
+            Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Text(_feedback!, textAlign: TextAlign.center)),
+        ],
       ),
     );
   }

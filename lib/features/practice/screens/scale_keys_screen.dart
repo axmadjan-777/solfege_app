@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../widgets/practice_visuals.dart';
 import '../audio/practice_audio_player.dart';
 import '../trainers/scale_keys.dart';
 
@@ -50,23 +51,20 @@ class _SharpOrderScreenState extends State<SharpOrderScreen> {
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(title: const Text('Порядок знаков')),
-      body: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Text('Поставь знаки в порядке'),
-            const SizedBox(height: 8),
-            Text(_placed.join(' ')),
-            const SizedBox(height: 12),
-            for (final note in widget.pool)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: OutlinedButton(onPressed: () => _add(note), child: Text(note)),
-              ),
-            if (_feedback != null) Text(_feedback!),
-          ],
-        ),
+      body: PracticeSheet(
+        children: [
+          const Text('Поставь знаки в порядке'),
+          const SizedBox(height: 8),
+          Text(_placed.join(' ')),
+          const SizedBox(height: 12),
+          for (final note in widget.pool)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: OutlinedButton(
+                  onPressed: () => _add(note), child: Text(note)),
+            ),
+          if (_feedback != null) Text(_feedback!),
+        ],
       ),
     );
   }
@@ -126,19 +124,18 @@ class _MinorBuilderScreenState extends State<MinorBuilderScreen> {
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(title: Text(title)),
-      body: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(_steps.map(stepName).join(' ')),
-            const SizedBox(height: 12),
-            OutlinedButton(onPressed: () => _add('тон'), child: const Text('тон')),
-            OutlinedButton(onPressed: () => _add('полутон'), child: const Text('полутон')),
-            OutlinedButton(onPressed: () => _add('полтора'), child: const Text('полтора')),
-            if (_feedback != null) Text(_feedback!),
-          ],
-        ),
+      body: PracticeSheet(
+        children: [
+          Text(_steps.map(stepName).join(' ')),
+          const SizedBox(height: 12),
+          OutlinedButton(
+              onPressed: () => _add('тон'), child: const Text('тон')),
+          OutlinedButton(
+              onPressed: () => _add('полутон'), child: const Text('полутон')),
+          OutlinedButton(
+              onPressed: () => _add('полтора'), child: const Text('полтора')),
+          if (_feedback != null) Text(_feedback!),
+        ],
       ),
     );
   }
@@ -187,24 +184,20 @@ class _RelativeKeyScreenState extends State<RelativeKeyScreen> {
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(title: const Text('Параллельная тональность')),
-      body: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text('Параллельный минор к ${widget.major} мажор'),
-            const SizedBox(height: 12),
-            for (final minor in widget.choices)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: FilledButton(
-                  onPressed: () => _choose(minor),
-                  child: Text('$minor минор'),
-                ),
+      body: PracticeSheet(
+        children: [
+          Text('Параллельный минор к ${widget.major} мажор'),
+          const SizedBox(height: 12),
+          for (final minor in widget.choices)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: FilledButton(
+                onPressed: () => _choose(minor),
+                child: Text('$minor минор'),
               ),
-            if (_feedback != null) Text(_feedback!),
-          ],
-        ),
+            ),
+          if (_feedback != null) Text(_feedback!),
+        ],
       ),
     );
   }

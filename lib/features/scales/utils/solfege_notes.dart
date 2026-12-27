@@ -33,6 +33,16 @@ abstract final class SolfegeNotes {
     'си',
   ];
 
+  /// Компактная подпись для нотного стана и ступеней.
+  static String display(String note) {
+    final name = note[0].toUpperCase() + note.substring(1);
+    return name
+        .replaceAll('-дубль-диез', '♯♯')
+        .replaceAll('-дубль-бемоль', '♭♭')
+        .replaceAll('-диез', '♯')
+        .replaceAll('-бемоль', '♭');
+  }
+
   static String fromMidi(int midi, {required bool useFlats}) {
     final pitchClass = midi % 12;
     return useFlats ? flatNames[pitchClass] : sharpNames[pitchClass];
