@@ -14,6 +14,7 @@ class Competency {
     required this.practiceSetIds,
     required this.initialPassMinAccuracy,
     required this.initialPassMinItems,
+    this.noCriticalError = false,
     required this.coldReviewMinAccuracy,
     required this.coldReviewMinItems,
     required this.coldReviewPolicyId,
@@ -45,6 +46,7 @@ class Competency {
       practiceSetIds: r.strings('practice_set_ids'),
       initialPassMinAccuracy: initial.number('min_accuracy'),
       initialPassMinItems: initial.integer('min_items'),
+      noCriticalError: initial.optBool('no_critical_error') ?? false,
       coldReviewMinAccuracy: cold.number('min_accuracy'),
       coldReviewMinItems: cold.integer('min_items'),
       coldReviewPolicyId: cold.string('policy_id'),
@@ -71,6 +73,7 @@ class Competency {
   final List<String> practiceSetIds;
   final double initialPassMinAccuracy;
   final int initialPassMinItems;
+  final bool noCriticalError;
   final double coldReviewMinAccuracy;
   final int coldReviewMinItems;
   final String coldReviewPolicyId;

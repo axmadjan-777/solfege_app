@@ -10,63 +10,55 @@ void recordPracticeAnswer({
   required CurriculumCatalog catalog,
   required String setId,
   required bool correct,
-  bool coldReview = false,
-  String? sessionId,
   String tonality = 'C',
 }) {
   final set = catalog.practiceSets.firstWhere((item) => item.id == setId);
   final competencyId = competencyOf(set);
-  final profile = coldReview ? practiceReviewPolicy(catalog, setId) : null;
+  final profile = competencyPolicy(catalog, competencyId);
   store.recordSession(
     SessionDraft(
       competencyId: competencyId,
-      competencyPolicies: profile == null ? const {} : {competencyId: profile},
-      sessionId: sessionId ?? '$setId-${store.book.attempts.length}',
+      competencyPolicies: {competencyId: profile},
+      sessionId: '$setId-${store.book.attempts.length}',
       correct: [correct],
       policy: catalog.config.policy(set.reviewRule),
       tonality: tonality,
-      coldReview: coldReview,
       errorTag: setId,
       itemSignature: setId,
     ),
   );
 }
 
-/// Прежний вход использует те же ограничения каталога, что и проверка стадии.
-CompetencyProgressPolicy practiceReviewPolicy(
-    CurriculumCatalog catalog, String setId) {
-  final set = catalog.practiceSet(setId);
-  final id = competencyOf(set);
-  final stage =
-      set.stages.firstWhere((stage) => stage.competencyIds.contains(id));
-  return stageCompetencyPolicy(
-      catalog: catalog, stage: stage, competencyId: id);
+CompetencyProgressPolicy lessonPolicy(
+    CurriculumCatalog catalog, Lesson lesson) {
+  final cold = lesson.raw['cold_review'] as Map;
+  return competencyPolicy(catalog, lesson.primaryCompetency,
+      policyId: lesson.coldReviewPolicyId,
+      minItems: (cold['check_items'] as int?) ?? 0,
+      minAccuracy: (cold['min_accuracy'] as num?)?.toDouble() ?? 0);
 }
 
-/// Итог урока пишется в ту же книгу, что и ответ тренажёра. Короткий урок не ставит `mastered`.
+/// Порядок ответов важен для окна последних попыток.
 void recordLessonResult({
   required ProgressStore store,
   required CurriculumCatalog catalog,
   required Lesson lesson,
-  required int correct,
-  required int total,
+  required List<bool> answers,
+  String? reviewSession,
 }) {
-  if (total <= 0) return;
-  final missed = total - correct;
-  store.recordSession(
-    SessionDraft(
-      competencyId: lesson.primaryCompetency,
-      sessionId: '${lesson.id}-${store.book.attempts.length}',
-      correct: [
-        ...List<bool>.filled(correct, true),
-        ...List<bool>.filled(missed, false)
-      ],
-      policy: catalog.config.policy(lesson.coldReviewPolicyId),
-      tonality: 'C',
-      errorTag: lesson.id,
-      itemSignature: lesson.id,
-    ),
-  );
+  if (answers.isEmpty) return;
+  final profile = lessonPolicy(catalog, lesson);
+  store.recordSession(SessionDraft(
+    competencyId: lesson.primaryCompetency,
+    competencyPolicies: {lesson.primaryCompetency: profile},
+    sessionId: reviewSession ?? '${lesson.id}-${store.book.attempts.length}',
+    correct: answers,
+    coldReview: reviewSession != null,
+    policy: profile.policy,
+    tonality: 'C',
+    errorTag: lesson.id,
+    itemSignature: lesson.id,
+  ));
 }
 
 String competencyOf(PracticeSet set) {

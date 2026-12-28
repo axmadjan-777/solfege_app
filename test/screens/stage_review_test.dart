@@ -91,7 +91,8 @@ void main() {
     expect(store.book.attempts, hasLength(12));
     expect(store.book.attempts.every((a) => !a.coldReview), isTrue);
     expect(tester.widget<TextButton>(review).onPressed, isNull);
-    expect(find.text('Отложенная проверка · Шире или уже'), findsOneWidget);
+    expect(find.text('Отложенная проверка · Малая и большая терции'),
+        findsOneWidget);
     expect(find.textContaining('Доступно через'), findsOneWidget);
     expect(otherReview, findsNothing);
 
@@ -105,7 +106,12 @@ void main() {
             .widget<StageRunScreen>(find.byType(StageRunScreen))
             .reviewCompetencyId,
         skill);
-    await answer();
+    final pair = player.played.last.events.whereType<NoteEvent>().toList();
+    expect(pair, hasLength(2));
+    final steps = (pair.last.midi - pair.first.midi).abs();
+    expect(steps, anyOf(3, 4));
+    await tap(find.text(steps == 3 ? 'м3' : 'б3'));
+    expect(store.book.attempts.last.isCorrect, isTrue);
     expect(store.book.attempts.last.coldReview, isTrue);
     expect(store.book.passedStages['PR-03'], [1]);
   });

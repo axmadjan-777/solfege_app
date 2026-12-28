@@ -39,8 +39,6 @@ Widget practiceSetScreen({
   required CurriculumCatalog catalog,
   ProgressStore? progress,
   ValueChanged<bool>? onAnswered,
-  bool coldReview = false,
-  String? sessionId,
   String tonality = 'C',
   Clock? clock,
 }) {
@@ -51,8 +49,6 @@ Widget practiceSetScreen({
         catalog: catalog,
         setId: setId,
         correct: correct,
-        coldReview: coldReview,
-        sessionId: sessionId,
         tonality: tonality,
       );
     }
@@ -122,8 +118,7 @@ Widget practiceSetScreen({
                     store: store,
                     catalog: catalog,
                     lesson: lesson,
-                    correct: result.correct,
-                    total: result.total,
+                    answers: result.answers,
                   );
                 }
                 onAnswered(result.total > 0 && result.correct == result.total);
@@ -136,8 +131,6 @@ Widget practiceSetScreen({
             catalog: catalog,
             progress: progress,
             onAnswered: onAnswered,
-            coldReview: coldReview,
-            sessionId: sessionId,
             tonality: tonality,
           );
         },

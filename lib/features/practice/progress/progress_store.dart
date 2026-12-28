@@ -317,9 +317,7 @@ class MemoryProgressStore implements ProgressStore {
         delayedMinItems: evidenceRules.delayedMinItems,
         demotionAccuracyBelow: evidenceRules.demotionAccuracyBelow,
         demotionWindow: evidenceRules.demotionWindow,
-        minimumDelay: profile == null
-            ? const Duration(hours: 20)
-            : Duration(hours: policy.firstDelayRangeHours.$1),
+        minimumDelay: Duration(hours: policy.firstDelayRangeHours.$1),
       );
       final accuracy = fresh.where((a) => a.isCorrect).length / fresh.length;
       final stability = StabilityUpdate.addSession(

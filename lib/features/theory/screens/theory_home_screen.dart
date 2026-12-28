@@ -13,7 +13,9 @@ import '../../practice/progress/practice_attempt.dart';
 import '../../practice/progress/progress_store.dart';
 import '../../practice/screens/error_queue_screen.dart';
 import '../../practice/screens/practice_round_screen.dart';
+import '../level0/lesson_review.dart';
 import '../level0/level0_plan.dart';
+import 'lesson_review_action.dart';
 import '../level0/level0_player.dart';
 import 'theory_level_screen.dart';
 
@@ -90,51 +92,114 @@ class _Home extends StatelessWidget {
     return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
-        child: TheoryLevelScreen(
-          catalog: catalog,
-          isMastered: isMastered,
-          needsReview: needsReview,
-          onRepair: progress == null
-              ? null
-              : (lesson) {
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => ErrorQueueScreen(
-                        store: progress!,
-                        catalog: catalog,
-                        player: player,
-                        clock: clock,
-                        skillTrack: lesson.skillTrack,
-                        onColdReview: (_) {},
-                      ),
-                    ),
-                  );
-                },
-          onOpen: (lesson) {
-            final plan = Level0Plan.fromLesson(lesson);
-            Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => Level0Player(
-                  plan: plan,
-                  player: player,
-                  onFinished: (result) {
-                    if (progress != null) {
-                      recordLessonResult(
-                        store: progress!,
+        child: StatefulBuilder(builder: (context, refresh) {
+          Future<void> open(Lesson lesson, Level0Plan plan,
+              {bool review = false}) async {
+            if (ModalRoute.of(context)?.isCurrent != true) return;
+            final store = progress;
+            final session =
+                '${lesson.id}/review/${store?.book.attempts.length}';
+            await Navigator.of(context).push(MaterialPageRoute<void>(
+              builder: (_) => Level0Player(
+                plan: plan,
+                player: player,
+                onGradedAnswer: review && store != null
+                    ? (answer) => recordLessonResult(
+                          store: store,
+                          catalog: catalog,
+                          lesson: lesson,
+                          answers: [answer],
+                          reviewSession: session,
+                        )
+                    : null,
+                onFinished: (result) {
+                  if (!review && store != null) {
+                    recordLessonResult(
+                        store: store,
                         catalog: catalog,
                         lesson: lesson,
-                        correct: result.correct,
-                        total: result.total,
-                      );
-                    }
-                  },
-                  summaryActions: (context) => _nextStep(context, plan),
-                ),
+                        answers: result.answers);
+                  }
+                },
+                summaryActions: (context) => _nextStep(context, plan),
               ),
-            );
-          },
-        ),
+            ));
+            if (context.mounted) refresh(() {});
+          }
+
+          return TheoryLevelScreen(
+            reviewAction: (lesson) => _reviewAction(lesson, open),
+            catalog: catalog,
+            isMastered: isMastered,
+            needsReview: needsReview,
+            onRepair: progress == null
+                ? null
+                : (lesson) {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => ErrorQueueScreen(
+                          store: progress!,
+                          catalog: catalog,
+                          player: player,
+                          clock: clock,
+                          skillTrack: lesson.skillTrack,
+                          onColdReview: (_) {},
+                        ),
+                      ),
+                    );
+                  },
+            onOpen: (lesson) => open(lesson, Level0Plan.fromLesson(lesson)),
+          );
+        }),
       ),
+    );
+  }
+
+  Widget? _reviewAction(Lesson lesson,
+      Future<void> Function(Lesson, Level0Plan, {bool review}) open) {
+    final store = progress;
+    if (store == null) return null;
+    final id = lesson.primaryCompetency;
+    final snapshot = store.snapshot(id);
+    final status = snapshot.status;
+    final checking = status == CompetencyStatus.provisionallyPassed;
+    if (!checking &&
+        status != CompetencyStatus.practicing &&
+        status != CompetencyStatus.needsReview) {
+      return null;
+    }
+    final profile = lessonPolicy(catalog, lesson);
+    final time = clock ?? const SystemClock();
+    final passed = snapshot.provisionalAt;
+    final due = checking && passed != null
+        ? passed.add(Duration(hours: profile.policy.firstDelayRangeHours.$1))
+        : null;
+    final window = profile.rules.immediateWindow;
+    final answered =
+        store.book.attempts.where((a) => a.competencyIds.contains(id)).length;
+    final count = due != null
+        ? profile.rules.delayedMinItems
+        : answered < window
+            ? window - answered
+            : window;
+    return LessonReviewAction(
+      lessonId: lesson.id,
+      clock: time,
+      due: due,
+      count: count,
+      onOpen: () {
+        final current = store.snapshot(id);
+        if (current.status != status ||
+            current.provisionalAt != passed ||
+            (due != null && time.now().isBefore(due))) {
+          return;
+        }
+        final plan = lessonReviewPlan(lesson,
+            count: count,
+            seed: store.book.attempts.length,
+            coldReview: due != null);
+        open(lesson, plan, review: due != null);
+      },
     );
   }
 
@@ -186,11 +251,13 @@ class _Home extends StatelessWidget {
             textAlign: TextAlign.center)
       else if (linked.isNotEmpty)
         const Text('Связанная тренировка пока недоступна.',
+            textAlign: TextAlign.center),
+      if (status == CompetencyStatus.provisionallyPassed)
+        const Text('Срок отложенной проверки указан на карте под уроком.',
             textAlign: TextAlign.center)
-      else if (status != CompetencyStatus.mastered)
+      else if (status != null && status != CompetencyStatus.mastered)
         const Text(
-            'Для освоения навыка нужно пройти отложенную проверку. '
-            'Пока можно повторить урок на карте.',
+            'Продолжите тренировку на карте уроков. Затем откроется отложенная проверка.',
             textAlign: TextAlign.center),
       const SizedBox(height: 8),
       OutlinedButton(

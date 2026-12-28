@@ -38,7 +38,7 @@ class MasteryDecision {
   final DateTime? markedProvisionalAt;
 
   /// Потолок тренировочной сессии — `provisionally_passed`.
-  /// `mastered` ставит только cold review не раньше чем через 20 часов.
+  /// `mastered` ставит только cold review после минимальной задержки из политики.
   static MasteryDecision evaluate({
     required CompetencyStatus current,
     required DateTime? provisionalAt,
@@ -55,18 +55,25 @@ class MasteryDecision {
     Duration minimumDelay = const Duration(hours: 20),
   }) {
     if (coldReview) {
-      final waited = provisionalAt != null &&
-          !now.isBefore(provisionalAt.add(minimumDelay));
-      final coldAttempts = _currentColdReview(attempts);
+      if (current != CompetencyStatus.provisionallyPassed ||
+          provisionalAt == null) {
+        return MasteryDecision(
+            status: current, markedProvisionalAt: provisionalAt);
+      }
+      final due = provisionalAt.add(minimumDelay);
+      final coldAttempts = _currentColdReview(attempts)
+          .where((answer) =>
+              !answer.createdAt.isBefore(due) && !answer.createdAt.isAfter(now))
+          .toList();
       final coldAccuracy = _sessionAccuracy(coldAttempts);
       final coldCount = coldAttempts.length;
       final complete = coldCount >= delayedMinItems && coldAccuracy != null;
-      if (waited && complete && coldAccuracy >= delayedMinAccuracy) {
+      if (complete && coldAccuracy >= delayedMinAccuracy) {
         return MasteryDecision(
             status: CompetencyStatus.mastered,
             markedProvisionalAt: provisionalAt);
       }
-      if (waited && complete) {
+      if (complete) {
         return const MasteryDecision(
             status: CompetencyStatus.needsReview, markedProvisionalAt: null);
       }
@@ -76,9 +83,8 @@ class MasteryDecision {
 
     final demoted = _recentAccuracy(attempts, demotionWindow);
     if (demoted != null && demoted < demotionAccuracyBelow) {
-      return MasteryDecision(
-          status: CompetencyStatus.needsReview,
-          markedProvisionalAt: provisionalAt);
+      return const MasteryDecision(
+          status: CompetencyStatus.needsReview, markedProvisionalAt: null);
     }
 
     final window = _last(attempts, immediateWindow);
@@ -93,7 +99,10 @@ class MasteryDecision {
           : CompetencyStatus.provisionallyPassed;
       return MasteryDecision(
         status: capped,
-        markedProvisionalAt: provisionalAt ?? now,
+        markedProvisionalAt: current == CompetencyStatus.provisionallyPassed ||
+                current == CompetencyStatus.mastered
+            ? provisionalAt ?? now
+            : now,
       );
     }
 

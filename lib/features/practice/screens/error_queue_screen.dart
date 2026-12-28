@@ -110,8 +110,7 @@ class _ErrorQueueScreenState extends State<ErrorQueueScreen> {
                 store: widget.store,
                 catalog: catalog,
                 lesson: lesson,
-                correct: result.correct,
-                total: result.total,
+                answers: result.answers,
               );
             },
             summaryActions: (_) => FilledButton(
@@ -124,7 +123,7 @@ class _ErrorQueueScreenState extends State<ErrorQueueScreen> {
     } else if (catalog.practiceSets.any((set) => set.id == tag)) {
       await Navigator.of(context).push<void>(
         MaterialPageRoute<void>(
-          builder: (_) => PracticeRoundScreen(
+          builder: (_) => openPractice(
             setId: tag,
             player: widget.player ?? SyntheticPracticeAudioPlayer(),
             catalog: catalog,

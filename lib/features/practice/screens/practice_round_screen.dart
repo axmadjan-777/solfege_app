@@ -12,9 +12,8 @@ import '../trainers/stage_catalog.dart';
 import 'practice_followup.dart';
 import 'stage_list_screen.dart';
 
-/// Серия ответов. Окно из 12 при точности 0.85 даёт `provisionally_passed`.
-/// Падение последних 6 ниже 0.6 просит повторить. Новое окно 0.85 возвращает сдачу.
-/// `mastered` ставит только холодная проверка спустя 20 часов.
+/// Одиночные задания и сервисные экраны. Зачёт навыка доступен только
+/// на полноценной проверке по уроку или сданному этапу.
 class PracticeRoundScreen extends StatefulWidget {
   const PracticeRoundScreen({
     super.key,
@@ -38,9 +37,6 @@ class PracticeRoundScreen extends StatefulWidget {
 class _PracticeRoundScreenState extends State<PracticeRoundScreen> {
   var _round = 0;
   var _answered = false;
-  var _coldLeft = 0;
-  String? _coldSession;
-  String? _notice;
   var _tonality = 'C';
 
   String get _competency => competencyOf(
@@ -51,35 +47,6 @@ class _PracticeRoundScreenState extends State<PracticeRoundScreen> {
 
   void _advance() {
     setState(() {
-      _round += 1;
-      _answered = false;
-      if (_coldLeft == 0) _notice = null;
-    });
-  }
-
-  void _repeat() {
-    setState(() {
-      _round += 1;
-      _answered = false;
-      _notice = null;
-    });
-  }
-
-  void _coldReview() {
-    final profile = practiceReviewPolicy(widget.catalog, widget.setId);
-    final marked = widget.progress.snapshot(_competency).provisionalAt;
-    final ready = marked != null &&
-        !widget.clock.now().isBefore(marked
-            .add(Duration(hours: profile.policy.firstDelayRangeHours.$1)));
-    if (!ready) {
-      setState(() => _notice = 'Рано');
-      return;
-    }
-    setState(() {
-      _coldLeft = profile.rules.delayedMinItems;
-      _coldSession =
-          '${widget.setId}-cold-${widget.clock.now().microsecondsSinceEpoch}';
-      _notice = 'Холодная проверка';
       _round += 1;
       _answered = false;
     });
@@ -119,20 +86,9 @@ class _PracticeRoundScreenState extends State<PracticeRoundScreen> {
                   player: widget.player,
                   catalog: widget.catalog,
                   progress: widget.progress,
-                  coldReview: _coldLeft > 0,
-                  sessionId: _coldLeft > 0 ? _coldSession : null,
                   tonality: _tonality,
                   clock: widget.clock,
-                  onAnswered: (_) {
-                    setState(() {
-                      if (_coldLeft > 0) _coldLeft -= 1;
-                      _answered = true;
-                      if (_coldLeft == 0 &&
-                          _status != CompetencyStatus.provisionallyPassed) {
-                        _notice = null;
-                      }
-                    });
-                  },
+                  onAnswered: (_) => setState(() => _answered = true),
                 ),
               ),
             ),
@@ -155,19 +111,12 @@ class _PracticeRoundScreenState extends State<PracticeRoundScreen> {
                           Text(stabilityLabel(stability)),
                         ],
                       ),
-                      if (_notice != null) Text(_notice!),
                       const SizedBox(height: 12),
-                      if (_status == CompetencyStatus.provisionallyPassed)
-                        FilledButton(
-                          onPressed: _coldReview,
-                          child: const Text('Холодная проверка'),
-                        ),
                       if (_status != CompetencyStatus.mastered) ...[
-                        if (_coldLeft == 0)
-                          FilledButton(
-                            onPressed: _repeat,
-                            child: const Text('Повторить'),
-                          ),
+                        FilledButton(
+                          onPressed: _advance,
+                          child: const Text('Повторить'),
+                        ),
                         FilledButton(
                           onPressed: () => setState(
                             () => _tonality = _tonality == 'C' ? 'G' : 'C',

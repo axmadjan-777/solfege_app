@@ -30,8 +30,7 @@ void main() {
         store: store,
         catalog: catalog,
         lesson: catalog.findLesson('L06-03')!,
-        correct: 0,
-        total: 1);
+        answers: const [false]);
     for (final id in ['PR-02', 'PR-13']) {
       recordPracticeAnswer(
           store: store, catalog: catalog, setId: id, correct: false);
@@ -78,7 +77,7 @@ void main() {
     recordPastErrors();
     final lesson = catalog.findLesson('L00-01')!;
     recordLessonResult(
-        store: store, catalog: catalog, lesson: lesson, correct: 0, total: 1);
+        store: store, catalog: catalog, lesson: lesson, answers: const [false]);
     for (final track in [null, catalog.findLesson('L06-03')!.skillTrack]) {
       await tester.pumpWidget(MaterialApp(
         home: ErrorQueueScreen(

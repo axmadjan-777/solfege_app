@@ -17,14 +17,14 @@ import 'tone_noise_examples.dart';
 class Level0Result {
   const Level0Result({
     required this.lessonId,
-    required this.correct,
-    required this.total,
+    required this.answers,
     this.trainPracticeSetIds = const [],
   });
 
   final String lessonId;
-  final int correct;
-  final int total;
+  final List<bool> answers;
+  int get correct => answers.where((value) => value).length;
+  int get total => answers.length;
   final List<String> trainPracticeSetIds;
 
   CompetencyStatus get status => statusAfterLesson();
@@ -36,6 +36,7 @@ class Level0Player extends StatefulWidget {
     required this.plan,
     required this.onFinished,
     this.summaryActions,
+    this.onGradedAnswer,
     this.player,
     this.pulseClock,
   });
@@ -45,6 +46,7 @@ class Level0Player extends StatefulWidget {
   final Clock? pulseClock;
   final ValueChanged<Level0Result> onFinished;
   final WidgetBuilder? summaryActions;
+  final ValueChanged<bool>? onGradedAnswer;
 
   @override
   State<Level0Player> createState() => _Level0PlayerState();
@@ -52,8 +54,9 @@ class Level0Player extends StatefulWidget {
 
 class _Level0PlayerState extends State<Level0Player> {
   var _index = 0;
-  var _correct = 0;
-  var _answered = 0;
+  final _answers = <bool>[];
+  int get _correct => _answers.where((value) => value).length;
+  int get _answered => _answers.length;
   String? _feedback;
   var _summary = false;
   var _lastCorrect = false;
@@ -71,9 +74,9 @@ class _Level0PlayerState extends State<Level0Player> {
     setState(() {
       _lastCorrect = correct;
       _feedback = feedback;
-      _answered += 1;
-      if (correct) _correct += 1;
+      _answers.add(correct);
     });
+    if (_listeningOnly == null) widget.onGradedAnswer?.call(correct);
   }
 
   void _advance() {
@@ -86,8 +89,8 @@ class _Level0PlayerState extends State<Level0Player> {
       widget.onFinished(Level0Result(
         lessonId: widget.plan.lessonId,
         // Choosing a recording does not measure the motor skill.
-        correct: _listeningOnly == null ? _correct : 0,
-        total: _listeningOnly == null ? _answered : 0,
+        answers:
+            _listeningOnly == null ? List.unmodifiable(_answers) : const [],
         trainPracticeSetIds: widget.plan.trainPracticeSetIds,
       ));
       return;

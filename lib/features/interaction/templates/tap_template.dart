@@ -264,7 +264,7 @@ class _TapPulseTemplateState extends State<TapPulseTemplate>
         ],
         if (_running || _finished) ...[
           const SizedBox(height: 10),
-          Text('Нажатия · ${_taps.length} из ${exercise.beats}',
+          Text('Нажатия · ${_taps.length} из ${exercise.expectedTaps}',
               textAlign: TextAlign.center),
         ],
       ],
