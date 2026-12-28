@@ -92,18 +92,17 @@ class _MapBodyState extends State<_MapBody> {
     final lessons = [...catalog.lessons]..sort(Lesson.compareByCourseOrder);
     return catalog.practiceSets.map((set) {
       final earlyIntervals = set.id == 'PR-03';
-      final minorDictation = set.id == 'PR-02';
-      final open = canOpenPractice(
-          set: set, catalog: catalog, isMastered: isMastered);
+      final open =
+          canOpenPractice(set: set, catalog: catalog, isMastered: isMastered);
 
-      // Порядок задаёт последний обязательный урок. Для PR-02 учитываем и L06-03 вне MVP.
-      final soon = !set.mvpStatus.isMvp && !minorDictation;
+      // Порядок задаёт последний обязательный урок.
+      final soon = !inPracticeRelease(set);
       final order = earlyIntervals
           ? -1
           : soon
               ? lessons.length
               : lessons.lastIndexWhere((lesson) =>
-                  (lesson.mvpStatus.isMvp || minorDictation) &&
+                  lesson.mvpStatus.isMvp &&
                   set.openedByLessonIds.contains(lesson.id));
       return (set: set, open: open, order: order);
     }).toList()
@@ -164,10 +163,13 @@ class _MapBodyState extends State<_MapBody> {
               _PracticeCard(
                 key: Key('map-${entry.set.id}'),
                 set: entry.set,
+                catalog: catalog,
                 prerequisite: !entry.open &&
                         (entry.set.id == 'PR-08' || entry.set.id == 'PR-09')
                     ? firstPendingPracticeLesson(
-                        set: entry.set, catalog: catalog, isMastered: isMastered)
+                        set: entry.set,
+                        catalog: catalog,
+                        isMastered: isMastered)
                     : null,
                 open: entry.open,
                 progress: widget.progress,
@@ -185,6 +187,7 @@ class _PracticeCard extends StatelessWidget {
   const _PracticeCard({
     super.key,
     required this.set,
+    required this.catalog,
     required this.prerequisite,
     required this.open,
     required this.progress,
@@ -192,6 +195,7 @@ class _PracticeCard extends StatelessWidget {
   });
 
   final PracticeSet set;
+  final CurriculumCatalog catalog;
   final Lesson? prerequisite;
   final bool open;
   final ProgressStore? progress;
@@ -215,9 +219,11 @@ class _PracticeCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final early = set.id == 'PR-03';
     final review = set.id == 'PR-16';
-    final soon = !set.mvpStatus.isMvp && set.id != 'PR-02';
+    final soon = !inPracticeRelease(set);
     final pending = review
-        ? ErrorQueue.openTags(progress?.book.attempts ?? const []).length
+        ? ErrorQueue.openTags(progress?.book.attempts ?? const [])
+            .where((tag) => isReleasedTask(catalog, tag))
+            .length
         : 0;
     final badge = soon
         ? 'Скоро'
@@ -274,8 +280,9 @@ class _PracticeCard extends StatelessWidget {
     final next = offers
         .where((o) => o.access == StageAccess.open && !passed.contains(o.stage))
         .firstOrNull;
-    final caption =
-        next == null ? 'Повторение' : 'Этап ${next.stage} из ${offers.length}';
+    final caption = next == null
+        ? 'Повторение'
+        : 'Этап ${next.stage} из ${available + locked}';
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       ListTile(
         contentPadding: EdgeInsets.zero,

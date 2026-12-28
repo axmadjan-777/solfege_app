@@ -209,7 +209,7 @@ String? stageUnavailableReason(String setId, int stage) {
   if (setId == 'PR-01' && stage == 11 ||
       setId == 'PR-09' && (stage == 3 || stage == 4) ||
       setId == 'PR-13') {
-    return 'Скоро: оценка ритма ответа ещё не готова';
+    return 'Оценка ритма ответа ещё не готова';
   }
   return null;
 }

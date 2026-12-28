@@ -57,6 +57,7 @@ class _StageListScreenState extends State<StageListScreen> {
     _nextRefresh = null;
     final passed = _passed;
     final offers = stageOffers(widget.set, passed);
+    final released = offers.where((o) => o.access != StageAccess.soon).length;
     final current = offers
         .where((o) => o.access == StageAccess.open && !passed.contains(o.stage))
         .firstOrNull;
@@ -70,7 +71,8 @@ class _StageListScreenState extends State<StageListScreen> {
           children: [
             PracticeHeading(
               title: widget.set.title,
-              caption: 'Этапов: ${offers.length}',
+              caption:
+                  'В курсе: $released · Скоро: ${offers.length - released}',
             ),
             if (current != null && passed.isEmpty && widget.progress != null)
               const Padding(
@@ -84,7 +86,8 @@ class _StageListScreenState extends State<StageListScreen> {
                 child: _stage(
                   offer,
                   selected: offer == current,
-                  passed: passed.contains(offer.stage),
+                  passed: offer.access == StageAccess.open &&
+                      passed.contains(offer.stage),
                   previous: offers
                       .take(i)
                       .where((o) => o.access != StageAccess.soon)

@@ -9,6 +9,7 @@ import '../progress/error_return.dart';
 import '../progress/practice_attempt.dart';
 import '../../theory/level0/level0_plan.dart';
 import '../../theory/level0/level0_player.dart';
+import '../progress/progress_rules.dart';
 import '../progress/progress_store.dart';
 import '../trainers/error_queue.dart';
 import '../trainers/note_reading.dart';
@@ -96,7 +97,7 @@ Widget practiceSetScreen({
         plan: _mixPlan(catalog, progress, clock),
         clock: clock,
         sessionLimit: dailyMixLimit(catalog.config.raw),
-        dueNow: _dueNow(progress, clock),
+        dueNow: _dueNow(catalog, progress, clock),
         successDays: errorReturnSuccessDays(catalog.config.raw),
         titleOf: (id) => _mixTitle(catalog, id),
         onSameSessionReturn: progress?.scheduleNextDayReturn,
@@ -155,38 +156,22 @@ Widget practiceSetScreen({
   };
 }
 
-const _playableMixIds = {
-  'PR-01',
-  'PR-02',
-  'PR-03',
-  'PR-04',
-  'PR-05',
-  'PR-06',
-  'PR-07',
-  'PR-08',
-  'PR-09',
-  'PR-10',
-  'PR-11',
-  'PR-12',
-  'PR-13',
-  'PR-14',
-};
-
 List<TrainerRef> _lessonRefs(CurriculumCatalog catalog) {
   return [
     for (final lesson in catalog.lessons)
-      TrainerRef(
-        id: lesson.id,
-        competencyId: lesson.primaryCompetency,
-        action: lessonMixAction(lesson.skillTrack),
-      ),
+      if (lesson.mvpStatus.isMvp)
+        TrainerRef(
+          id: lesson.id,
+          competencyId: lesson.primaryCompetency,
+          action: lessonMixAction(lesson.skillTrack),
+        ),
   ];
 }
 
 List<TrainerRef> _trainers(CurriculumCatalog catalog) {
   return [
     for (final set in catalog.practiceSets)
-      if (_playableMixIds.contains(set.id))
+      if (isReleasedTask(catalog, set.id))
         TrainerRef(
           id: set.id,
           competencyId: competencyOf(set),
@@ -211,7 +196,7 @@ DailyMixPlan _mixPlan(
     lessons: _lessonRefs(catalog),
   );
   final base = buildDailyMix(seed: now.month * 31 + now.day, pool: pool);
-  return placeDueReturns(base, _dueNow(progress, clock).toList());
+  return placeDueReturns(base, _dueNow(catalog, progress, clock).toList());
 }
 
 String _mixTitle(CurriculumCatalog catalog, String id) {
@@ -223,10 +208,13 @@ String _mixTitle(CurriculumCatalog catalog, String id) {
   return id;
 }
 
-Set<String> _dueNow(ProgressStore? progress, Clock? clock) {
+Set<String> _dueNow(
+    CurriculumCatalog catalog, ProgressStore? progress, Clock? clock) {
   if (progress == null) return const {};
   final now = (clock ?? const SystemClock()).now();
-  return dueReturnTags(scheduled: progress.book.returns, now: now).toSet();
+  return dueReturnTags(scheduled: progress.book.returns, now: now)
+      .where((tag) => isReleasedTask(catalog, tag))
+      .toSet();
 }
 
 class MelodyFollowup extends StatelessWidget {

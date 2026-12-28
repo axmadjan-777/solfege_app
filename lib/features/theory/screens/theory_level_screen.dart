@@ -7,11 +7,7 @@ import '../../curriculum/data/curriculum_catalog.dart';
 import '../../curriculum/models/lesson.dart';
 import '../../practice/progress/progress_rules.dart';
 
-/// Уровни 0–4 — только MVP. Уровни 5–11 уже имеют проходимые карточки.
-bool showsOnTheoryList(Lesson lesson) {
-  if (lesson.level <= 4) return lesson.mvpStatus.isMvp;
-  return lesson.level >= 5 && lesson.level <= 11;
-}
+bool showsOnTheoryList(Lesson lesson) => lesson.mvpStatus.isMvp;
 
 class TheoryLevelScreen extends StatelessWidget {
   const TheoryLevelScreen({

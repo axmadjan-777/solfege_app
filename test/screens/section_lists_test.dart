@@ -35,7 +35,7 @@ void main() {
       (tester) async {
     await showList(tester, PracticeMapScreen(catalog: catalog));
     final cards = tester.widgetList<Card>(find.byType(Card));
-    const order = [3, 16, 15, 9, 8, 13, 5, 1, 4, 2, 7, 6, 10, 11, 12, 14];
+    const order = [3, 16, 15, 9, 8, 5, 1, 4, 7, 6, 10, 2, 11, 12, 13, 14];
     expect(cards.map((card) => card.key), [
       for (final id in order)
         Key('practice-PR-${id.toString().padLeft(2, '0')}'),
@@ -48,19 +48,44 @@ void main() {
     expect(find.byType(StageListScreen), findsOneWidget);
   });
 
-  testWidgets('An unlocked minor dictation precedes locked practice sets',
+  testWidgets('All five deferred sets stay disabled even after full mastery',
       (tester) async {
     await showList(
-        tester,
-        PracticeMapScreen(
-          catalog: catalog,
-          isMastered: (id) => id == 'sca.minor_degrees',
-        ));
+        tester, PracticeMapScreen(catalog: catalog, isMastered: (_) => true));
+    final tiles = tester.widgetList<ListTile>(find.byType(ListTile));
+    expect(tiles.where((tile) => tile.enabled), hasLength(11));
+    for (final id in ['PR-02', 'PR-11', 'PR-12', 'PR-13', 'PR-14']) {
+      final card = find.byKey(Key('practice-$id'));
+      final tile = tester.widget<ListTile>(
+          find.descendant(of: card, matching: find.byType(ListTile)));
+      expect(tile.enabled, isFalse, reason: id);
+      expect(tile.onTap, isNull);
+      expect((tile.subtitle as Text).data, 'Скоро');
+    }
+    await tester.tap(find.text('Интервалы на слух'));
+    await tester.pumpAndSettle();
+    expect(find.text('В КУРСЕ: 3 · СКОРО: 5'), findsOneWidget);
+    for (var i = 4; i <= 8; i++) {
+      final tile = tester.widget<ListTile>(find.byKey(Key('stage-PR-03-$i')));
+      expect(tile.onTap, isNull);
+      expect((tile.subtitle as Text).data, startsWith('Скоро'));
+    }
+  });
+
+  testWidgets('Theory shows exactly the approved 56 lesson cards',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 18000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(MaterialApp(
+        theme: AppTheme.light, home: TheoryHomeScreen(catalog: catalog)));
     final cards = tester.widgetList<Card>(find.byType(Card));
-    expect(cards.elementAt(2).key, const Key('practice-PR-02'));
+    expect(cards, hasLength(56));
     expect(
-        tester.widgetList<ListTile>(find.byType(ListTile)).elementAt(2).enabled,
-        isTrue);
+        cards.map((card) => card.key),
+        unorderedEquals([
+          for (final lesson in catalog.lessons.where((l) => l.mvpStatus.isMvp))
+            Key('lesson-${lesson.id}')
+        ]));
   });
 
   testWidgets('Theory keeps the first lessons in order with equal gaps',

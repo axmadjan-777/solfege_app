@@ -146,13 +146,11 @@ class _Home extends StatelessWidget {
         .firstOrNull;
     final status = progress?.snapshot(plan.primaryCompetency).status;
     final skill = catalog.competency(plan.primaryCompetency);
-    final pending = linked
-        .where((set) => set.mvpStatus.isMvp || set.id == 'PR-02')
-        .firstOrNull;
+    final pending = linked.where(inPracticeRelease).firstOrNull;
     final required = (pending?.openedByLessonIds ?? const <String>[])
         .map(catalog.findLesson)
         .whereType<Lesson>()
-        .where((lesson) => lesson.mvpStatus.isMvp || pending?.id == 'PR-02')
+        .where((lesson) => lesson.mvpStatus.isMvp)
         .where((lesson) => !isMastered(lesson.primaryCompetency))
         .map((lesson) => '«${lesson.title}»')
         .toSet();
