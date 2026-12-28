@@ -187,8 +187,8 @@ bool isLessonOpen({
   return true;
 }
 
-/// Тренажёр открыт, когда освоены opener-уроки из списка 56. Уроки вне MVP замок не держат.
-bool isTrainerOpen({
+/// Уроки вне текущего релиза не блокируют тренажёр.
+Lesson? firstPendingPracticeLesson({
   required PracticeSet set,
   required CurriculumCatalog catalog,
   required bool Function(String competencyId) isMastered,
@@ -196,10 +196,18 @@ bool isTrainerOpen({
   for (final lessonId in set.openedByLessonIds) {
     final lesson = catalog.findLesson(lessonId);
     if (lesson == null || !lesson.mvpStatus.isMvp) continue;
-    if (!isMastered(lesson.primaryCompetency)) return false;
+    if (!isMastered(lesson.primaryCompetency)) return lesson;
   }
-  return true;
+  return null;
 }
+
+bool isTrainerOpen({
+  required PracticeSet set,
+  required CurriculumCatalog catalog,
+  required bool Function(String competencyId) isMastered,
+}) =>
+    firstPendingPracticeLesson(
+        set: set, catalog: catalog, isMastered: isMastered) == null;
 
 /// Один и тот же доступ с карты практики и с экрана итога урока.
 bool canOpenPractice({

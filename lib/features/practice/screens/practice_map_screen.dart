@@ -11,11 +11,9 @@ import '../audio/synthetic_practice_audio_player.dart';
 import '../progress/clock.dart';
 import '../progress/progress_store.dart';
 import '../progress/progress_rules.dart';
-import '../trainers/assessment.dart';
 import '../trainers/error_queue.dart';
 import '../trainers/stage_catalog.dart';
 import '../widgets/practice_visuals.dart';
-import 'diagnostic_screen.dart';
 import 'practice_round_screen.dart';
 
 class PracticeMapScreen extends StatelessWidget {
@@ -166,7 +164,11 @@ class _MapBodyState extends State<_MapBody> {
               _PracticeCard(
                 key: Key('map-${entry.set.id}'),
                 set: entry.set,
-                catalog: catalog,
+                prerequisite: !entry.open &&
+                        (entry.set.id == 'PR-08' || entry.set.id == 'PR-09')
+                    ? firstPendingPracticeLesson(
+                        set: entry.set, catalog: catalog, isMastered: isMastered)
+                    : null,
                 open: entry.open,
                 progress: widget.progress,
                 onOpen: () => _open(entry.set),
@@ -183,14 +185,14 @@ class _PracticeCard extends StatelessWidget {
   const _PracticeCard({
     super.key,
     required this.set,
-    required this.catalog,
+    required this.prerequisite,
     required this.open,
     required this.progress,
     required this.onOpen,
   });
 
   final PracticeSet set;
-  final CurriculumCatalog catalog;
+  final Lesson? prerequisite;
   final bool open;
   final ProgressStore? progress;
   final VoidCallback onOpen;
@@ -214,7 +216,6 @@ class _PracticeCard extends StatelessWidget {
     final early = set.id == 'PR-03';
     final review = set.id == 'PR-16';
     final soon = !set.mvpStatus.isMvp && set.id != 'PR-02';
-    final diagnostic = set.id == 'PR-08' || set.id == 'PR-09';
     final pending = review
         ? ErrorQueue.openTags(progress?.book.attempts ?? const []).length
         : 0;
@@ -244,7 +245,9 @@ class _PracticeCard extends StatelessWidget {
                     horizontalTitleGap: 14,
                     leading: _icon,
                     title: Text(review ? 'Работа над ошибками' : set.title),
-                    subtitle: Text(badge),
+                    subtitle: Text(prerequisite == null
+                        ? badge
+                        : '$badge · Сначала освойте «${prerequisite!.title}»'),
                     enabled: open,
                     trailing: Icon(
                         open
@@ -255,23 +258,6 @@ class _PracticeCard extends StatelessWidget {
                         size: 18),
                     onTap: open ? onOpen : null,
                   ),
-                  if (diagnostic)
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: TextButton(
-                        onPressed: () {
-                          final rules =
-                              AssessmentRules.fromConfig(catalog.config.raw);
-                          Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => DiagnosticScreen(
-                                  rules: rules, onFinished: (_) {}),
-                            ),
-                          );
-                        },
-                        child: const Text('Диагностика'),
-                      ),
-                    ),
                   const Divider(height: 1),
                 ],
               ),
