@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
@@ -11,7 +13,6 @@ import '../progress/stage_progress.dart';
 import '../trainers/stage_catalog.dart';
 import '../widgets/practice_visuals.dart';
 import 'stage_run_screen.dart';
-import 'practice_round_screen.dart';
 
 /// Список стадий тренажёра. Вне MVP — «Скоро», следующая ждёт сдачи предыдущей.
 class StageListScreen extends StatefulWidget {
@@ -35,6 +36,15 @@ class StageListScreen extends StatefulWidget {
 }
 
 class _StageListScreenState extends State<StageListScreen> {
+  Timer? _refresh;
+  DateTime? _nextRefresh;
+
+  @override
+  void dispose() {
+    _refresh?.cancel();
+    super.dispose();
+  }
+
   Set<int> get _passed {
     final stages = widget.progress?.book.passedStages[widget.set.id];
     if (stages == null) return const {};
@@ -43,6 +53,8 @@ class _StageListScreenState extends State<StageListScreen> {
 
   @override
   Widget build(BuildContext context) {
+    _refresh?.cancel();
+    _nextRefresh = null;
     final passed = _passed;
     final offers = stageOffers(widget.set, passed);
     final current = offers
@@ -60,6 +72,11 @@ class _StageListScreenState extends State<StageListScreen> {
               title: widget.set.title,
               caption: 'Этапов: ${offers.length}',
             ),
+            if (current != null && passed.isEmpty && widget.progress != null)
+              const Padding(
+                padding: EdgeInsets.fromLTRB(24, 0, 24, 16),
+                child: Text('Повторение станет доступно после сдачи этапа.'),
+              ),
             for (final (i, offer) in offers.indexed) ...[
               Padding(
                 padding:
@@ -74,20 +91,10 @@ class _StageListScreenState extends State<StageListScreen> {
                       .lastOrNull,
                 ),
               ),
-              if (offer.access == StageAccess.open)
+              if (offer.access == StageAccess.open &&
+                  passed.contains(offer.stage))
                 ..._reviewActions(offer.stage),
             ],
-            if (widget.progress != null &&
-                offers.any((offer) => offer.access != StageAccess.soon))
-              ListTile(
-                key: const Key('practice-review'),
-                leading: const PracticeIcon(Icons.history_rounded),
-                title: const Text('Повторение и холодная проверка'),
-                subtitle: const Text(
-                    'Проверка освоения после отложенного повторения'),
-                trailing: const Icon(Icons.chevron_right_rounded),
-                onTap: _openReview,
-              ),
           ],
         ),
       ),
@@ -104,8 +111,9 @@ class _StageListScreenState extends State<StageListScreen> {
         : passed
             ? AppColors.success
             : AppColors.textSecondary;
-    final label =
-        passed && available ? 'Пройдено · Повторить' : _label(offer.access);
+    final label = passed && available
+        ? 'Пройдено · Повторить тренировку'
+        : _label(offer.access);
     final reason = offer.unavailableReason ??
         (offer.access == StageAccess.locked && previous != null
             ? 'Сначала пройдите этап ${previous.stage}'
@@ -156,65 +164,57 @@ class _StageListScreenState extends State<StageListScreen> {
     );
   }
 
-  List<Widget> _reviewActions(int stage) {
+  Iterable<Widget> _reviewActions(int stage) sync* {
     final store = widget.progress;
-    if (store == null) return const [];
+    if (store == null) return;
     final spec = widget.set.stages.firstWhere((item) => item.stage == stage);
-    return [
-      for (final id in spec.competencyIds)
-        if (store.snapshot(id).status == CompetencyStatus.provisionallyPassed)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                TextButton(
-                  key: Key('stage-review-${widget.set.id}-$stage-$id'),
-                  onPressed: stageReviewBlockReason(
-                            catalog: widget.catalog,
-                            set: widget.set,
-                            stage: stage,
-                            competencyId: id,
-                            store: store,
-                            now: (widget.clock ?? const SystemClock()).now(),
-                          ) ==
-                          null
-                      ? () => _open(stage, reviewCompetencyId: id)
-                      : null,
-                  child: Text(
-                      'Холодная проверка: ${widget.catalog.competency(id).title}'),
-                ),
-                if (stageReviewBlockReason(
-                  catalog: widget.catalog,
-                  set: widget.set,
-                  stage: stage,
-                  competencyId: id,
-                  store: store,
-                  now: (widget.clock ?? const SystemClock()).now(),
-                )
-                    case final String reason)
-                  Text(reason),
-              ],
+    final now = (widget.clock ?? const SystemClock()).now();
+    for (final id in spec.competencyIds) {
+      final snapshot = store.snapshot(id);
+      if (snapshot.status != CompetencyStatus.provisionallyPassed) continue;
+      final reason = stageReviewBlockReason(
+        catalog: widget.catalog,
+        set: widget.set,
+        stage: stage,
+        competencyId: id,
+        store: store,
+        now: now,
+      );
+      if (reason != null && snapshot.provisionalAt != null) {
+        final profile = stageCompetencyPolicy(
+            catalog: widget.catalog, stage: spec, competencyId: id);
+        _refreshAt(now, stageReviewAt(profile, snapshot.provisionalAt!));
+      }
+      yield Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 6),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextButton(
+              key: Key('stage-review-${widget.set.id}-$stage-$id'),
+              onPressed: reason == null
+                  ? () => _open(stage, reviewCompetencyId: id)
+                  : null,
+              child: Text(stageReviewTitle(widget.catalog, spec, id)),
             ),
-          ),
-    ];
+            if (reason != null) Text(reason),
+          ],
+        ),
+      );
+    }
   }
 
-  Future<void> _openReview() async {
-    final progress = widget.progress;
-    if (progress == null) return;
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => PracticeRoundScreen(
-          setId: widget.set.id,
-          player: widget.player,
-          catalog: widget.catalog,
-          progress: progress,
-          clock: widget.clock ?? const SystemClock(),
-        ),
-      ),
-    );
-    if (mounted) setState(() {});
+  // Refresh only while a countdown is visible, including the final partial minute.
+  void _refreshAt(DateTime now, DateTime readyAt) {
+    if (!readyAt.isAfter(now)) return;
+    final minute = now.add(const Duration(minutes: 1));
+    final next = readyAt.isBefore(minute) ? readyAt : minute;
+    if (_nextRefresh != null && !next.isBefore(_nextRefresh!)) return;
+    _refresh?.cancel();
+    _nextRefresh = next;
+    _refresh = Timer(next.difference(now), () {
+      if (mounted) setState(() {});
+    });
   }
 
   Future<void> _open(int stage, {String? reviewCompetencyId}) async {

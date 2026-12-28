@@ -50,6 +50,24 @@ CompetencyProgressPolicy stageCompetencyPolicy({
   );
 }
 
+bool _canRepeat(PracticeSet set, int stage, ProgressStore store) {
+  final passed = store.book.passedStages[set.id]?.toSet() ?? <int>{};
+  return passed.contains(stage) &&
+      stageOffers(set, passed).any(
+          (offer) => offer.stage == stage && offer.access == StageAccess.open);
+}
+
+DateTime stageReviewAt(CompetencyProgressPolicy profile, DateTime passedAt) =>
+    passedAt.add(Duration(hours: profile.policy.firstDelayRangeHours.$1));
+
+String stageReviewTitle(
+    CurriculumCatalog catalog, PracticeStage spec, String id) {
+  final material = spec.competencyIds.length == 1
+      ? spec.title
+      : catalog.competency(id).title;
+  return 'Отложенная проверка · $material';
+}
+
 String? stageReviewBlockReason({
   required CurriculumCatalog catalog,
   required PracticeSet set,
@@ -60,6 +78,7 @@ String? stageReviewBlockReason({
 }) {
   final unavailable = stageUnavailableReason(set.id, stage);
   if (unavailable != null) return unavailable;
+  if (!_canRepeat(set, stage, store)) return 'Сначала пройдите этот этап';
   final spec = set.stages.firstWhere((item) => item.stage == stage);
   final profile = stageCompetencyPolicy(
       catalog: catalog, stage: spec, competencyId: competencyId);
@@ -70,11 +89,14 @@ String? stageReviewBlockReason({
       provisionalAt == null) {
     return 'Сначала завершите тренировку этого навыка';
   }
-  final readyAt = provisionalAt
-      .add(Duration(hours: profile.policy.firstDelayRangeHours.$1));
+  final readyAt = stageReviewAt(profile, provisionalAt);
   if (now.isBefore(readyAt)) {
-    final minutes = readyAt.difference(now).inSeconds / 60;
-    return 'Холодная проверка через ${minutes.ceil()} мин';
+    final minutes = (readyAt.difference(now).inMicroseconds / 60000000).ceil();
+    final remaining = [
+      if (minutes >= 60) '${minutes ~/ 60} ч',
+      if (minutes % 60 != 0) '${minutes % 60} мин',
+    ].join(' ');
+    return 'Доступно через $remaining';
   }
   return null;
 }
@@ -105,6 +127,10 @@ bool recordStageAnswer({
   if (reviewCompetencyId != null) {
     if (ids.length != 1 || ids.single != reviewCompetencyId) {
       throw ArgumentError('Холодная проверка оценивает только выбранный навык');
+    }
+    // A neighbouring stage may share this competency and session ID.
+    if (!_canRepeat(set, stage, store)) {
+      throw StateError('Сначала пройдите этот этап');
     }
     final started = store.book.attempts.any((attempt) =>
         attempt.coldReview &&
@@ -196,7 +222,7 @@ StageSessionPlan buildStageReviewSession({
   return StageSessionPlan(
     setId: set.id,
     stage: stage,
-    title: 'Холодная проверка: ${catalog.competency(competencyId).title}',
+    title: stageReviewTitle(catalog, spec, competencyId),
     tasks: [
       for (final task in tasks) task.withCompetencies([competencyId])
     ],
