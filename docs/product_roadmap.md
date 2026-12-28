@@ -35,7 +35,11 @@ APP-02 — [проверки очереди](../test/progress/account_sync_test.
 [Проверка импорта](../test/progress/legacy_import_test.dart) проходит подтверждение
 владельца и восстановление резервной копии. Эти тесты используют локальные данные.
 Изоляцию в Supabase проверяют отдельно на двух выделенных аккаунтах.
-APP-03 — [фильтром уроков](../lib/features/theory/screens/theory_level_screen.dart).
+APP-03 — [список на согласование](release-scope.md) содержит 56 уроков,
+33 этапа и три сценария микса и работы над ошибками. Сейчас [фильтр
+уроков](../lib/features/theory/screens/theory_level_screen.dart) показывает 114
+уроков. При выполнении всех условий доступа открываются также минорный
+диктант PR-02 и чтение с листа PR-13, где оба этапа первой версии отложены.
 APP-04 — [маршрутом](../lib/features/practice/screens/practice_round_screen.dart),
 [генераторами стадий](../lib/features/practice/trainers/stage_catalog.dart) и
 [связью с прогрессом](../lib/features/practice/progress/stage_progress.dart).
