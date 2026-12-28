@@ -30,8 +30,11 @@ APP-01 — [регрессионный сценарий](../test/progress/shell_
 проверяет через [оболочку](../lib/features/app/main_shell_screen.dart) доступ
 к L00-02 и PR-15 после отложенной проверки. Получение первого `mastered`
 в курсе с нуля требует отдельной проверки.
-APP-02 — [подключением](../lib/features/practice/progress/practice_progress_binding.dart)
-и [хранилищем](../lib/features/practice/progress/progress_store.dart).
+APP-02 — [проверки очереди](../test/progress/account_sync_test.dart)
+охватывают смену аккаунта, потерю ответа сервера и конфликт версий.
+[Проверка импорта](../test/progress/legacy_import_test.dart) проходит подтверждение
+владельца и восстановление резервной копии. Эти тесты используют локальные данные.
+Изоляцию в Supabase проверяют отдельно на двух выделенных аккаунтах.
 APP-03 — [фильтром уроков](../lib/features/theory/screens/theory_level_screen.dart).
 APP-04 — [маршрутом](../lib/features/practice/screens/practice_round_screen.dart),
 [генераторами стадий](../lib/features/practice/trainers/stage_catalog.dart) и
