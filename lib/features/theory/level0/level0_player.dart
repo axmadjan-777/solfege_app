@@ -5,8 +5,11 @@ import '../../../core/widgets/wave_field.dart';
 import '../../coach/coach_layer.dart';
 import '../../interaction/templates/level01_templates.dart';
 import '../../interaction/templates/tap_template.dart';
+import '../../practice/audio/latency_calibration.dart';
 import '../../practice/audio/practice_audio_player.dart';
+import '../../practice/progress/clock.dart';
 import '../../practice/progress/attempt.dart';
+import 'lesson_examples.dart';
 import 'level0_plan.dart';
 import 'listening_task.dart';
 import 'tone_noise_examples.dart';
@@ -34,10 +37,12 @@ class Level0Player extends StatefulWidget {
     required this.onFinished,
     this.summaryActions,
     this.player,
+    this.pulseClock,
   });
 
   final Level0Plan plan;
   final PracticeAudioPlayer? player;
+  final Clock? pulseClock;
   final ValueChanged<Level0Result> onFinished;
   final WidgetBuilder? summaryActions;
 
@@ -53,7 +58,11 @@ class _Level0PlayerState extends State<Level0Player> {
   var _summary = false;
   var _lastCorrect = false;
 
-  Level0Step? get _step => _summary ? null : widget.plan.steps[_index];
+  AudioProfile? _profile;
+  Level0Step? _listeningOnly;
+
+  Level0Step? get _step =>
+      _summary ? null : _listeningOnly ?? widget.plan.steps[_index];
 
   void _mark(bool correct, String feedback) {
     if (_feedback != null) return;
@@ -76,14 +85,19 @@ class _Level0PlayerState extends State<Level0Player> {
       setState(() => _summary = true);
       widget.onFinished(Level0Result(
         lessonId: widget.plan.lessonId,
-        correct: _correct,
-        total: _answered,
+        // Choosing a recording does not measure the motor skill.
+        correct: _listeningOnly == null ? _correct : 0,
+        total: _listeningOnly == null ? _answered : 0,
         trainPracticeSetIds: widget.plan.trainPracticeSetIds,
       ));
       return;
     }
     setState(() {
       _index += 1;
+      if (_listeningOnly != null) {
+        _listeningOnly =
+            pulseListeningExample(widget.plan.steps[_index].pulse!);
+      }
       _feedback = null;
     });
   }
@@ -212,14 +226,20 @@ class _Level0PlayerState extends State<Level0Player> {
                       correct ? step.feedbackCorrect : step.feedbackError),
                 ),
               )
-            else if (step.templateId == 'T09')
+            else if (step.pulse != null)
               CoachTarget(
                 id: 'lesson-answer',
                 child: TapPulseTemplate(
                   prompt: step.body,
-                  tapsRequired: step.tapsRequired,
-                  onResult: (result) =>
-                      _mark(result.correct, step.feedbackCorrect),
+                  exercise: step.pulse!,
+                  player: widget.player,
+                  clock: widget.pulseClock,
+                  profile: step.calibrate ? _profile : const AudioProfile(),
+                  onCalibrated: (profile) => setState(() => _profile = profile),
+                  onAlternative: () => setState(() {
+                    _listeningOnly = pulseListeningExample(step.pulse!);
+                  }),
+                  onResult: (result) => _mark(result.correct, result.feedback),
                 ),
               )
             else if (step.templateId == 'T03')
@@ -292,6 +312,10 @@ class _Level0PlayerState extends State<Level0Player> {
         Text('Итог', style: Theme.of(context).textTheme.headlineSmall),
         const SizedBox(height: 8),
         Text('Верно $_correct из $_answered'),
+        if (_listeningOnly != null)
+          const Text(
+              'Задание на слух пройдено. Точность касаний не оценивалась.',
+              textAlign: TextAlign.center),
         const SizedBox(height: 16),
         if (widget.summaryActions != null)
           Padding(

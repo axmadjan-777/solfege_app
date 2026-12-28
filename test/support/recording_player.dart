@@ -7,12 +7,16 @@ class RecordingPlayer implements PracticeAudioPlayer {
   final played = <AudioSequence>[];
   int stops = 0;
   bool fail = false;
+  Completer<void>? preparing;
   Completer<void>? active;
 
   @override
-  Future<void> play(AudioSequence sequence) async {
+  Future<void> play(AudioSequence sequence,
+      {void Function()? onStarted}) async {
     played.add(sequence);
     if (fail) throw StateError('audio unavailable');
+    if (preparing != null) await preparing!.future;
+    onStarted?.call();
     await active?.future;
   }
 

@@ -1,5 +1,8 @@
+import 'dart:math';
+
 import '../../curriculum/models/lesson.dart';
 import '../../practice/audio/audio_sequence.dart';
+import '../../practice/audio/pulse_exercise.dart';
 import '../../scales/utils/solfege_notes.dart';
 import 'foundation_plan.dart';
 import 'level0_plan.dart';
@@ -273,4 +276,35 @@ List<Level0Step> _keys(Lesson lesson) {
       keyMidi: keys,
     ),
   ];
+}
+
+/// Альтернатива при нестабильной калибровке. Сдвигаем только один
+/// щелчок, сохраняя общую длительность двух примеров одинаковой.
+Level0Step pulseListeningExample(PulseExercise exercise) {
+  final regular = Random().nextInt(2);
+  final beat = (60000 / exercise.bpm).round();
+  return Level0Step(
+    kind: 'guided',
+    templateId: 'T02',
+    body: 'В каком из двух примеров пульс ровный?',
+    options: const ['В первом', 'Во втором'],
+    correctIndex: regular,
+    audio: AudioSequence([
+      for (var i = 0; i < 2; i++) ...[
+        if (i == 1) const RestEvent(900),
+        for (final offset in [
+          0,
+          i == regular ? 0 : 240,
+          i == regular ? 0 : -240,
+          0
+        ]) ...[
+          const SoundEvent(SoundKind.click, durationMs: 65),
+          RestEvent(beat - 65 + offset),
+        ],
+      ],
+    ]),
+    feedbackCorrect: 'Верно! Все промежутки между щелчками равны.',
+    feedbackError:
+        'В ${regular == 0 ? 'первом' : 'втором'} примере интервалы между щелчками равны.',
+  );
 }

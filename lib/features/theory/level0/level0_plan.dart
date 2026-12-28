@@ -1,5 +1,6 @@
 import '../../curriculum/models/lesson.dart';
 import '../../practice/audio/audio_sequence.dart';
+import '../../practice/audio/pulse_exercise.dart';
 import '../../practice/progress/attempt.dart';
 import '../../scales/utils/solfege_notes.dart';
 import 'early_level_plan.dart';
@@ -18,7 +19,8 @@ class Level0Step {
     this.options = const [],
     this.correctIndex = 0,
     this.correctIndexes = const {},
-    this.tapsRequired = 0,
+    this.pulse,
+    this.calibrate = false,
     this.audio,
     this.keyMidi = const [],
     this.sounds = const [],
@@ -33,7 +35,8 @@ class Level0Step {
   final List<String> options;
   final int correctIndex;
   final Set<int> correctIndexes;
-  final int tapsRequired;
+  final PulseExercise? pulse;
+  final bool calibrate;
   final AudioSequence? audio;
   final List<int> keyMidi;
   final List<AudioSequence> sounds;
@@ -342,34 +345,25 @@ List<Level0Step> _fromParams(Lesson lesson) {
 
 List<Level0Step> _pulse(Lesson lesson) {
   final tempos = _ints(lesson.exerciseParams['tempo_bpm']);
+  final tolerance = lesson.exerciseParams['tolerance_ms'] as int;
+  final count = lesson.learningItems + lesson.checkItems;
   return [
     _explanation(lesson),
-    for (var i = 0; i < lesson.learningItems; i++)
+    for (var i = 0; i <= count; i++)
       Level0Step(
-        kind: 'guided',
-        body: 'Тапни вместе с пульсом ${tempos[i % tempos.length]} BPM',
+        kind: i == count ? 'transfer' : i < lesson.learningItems ? 'guided' : 'check',
+        body: i == count
+            ? lesson.finalTask
+            : 'После четырёх щелчков нажимай в такт метроному.',
         templateId: 'T09',
-        tapsRequired: 4,
-        feedbackCorrect: lesson.feedbackCorrect,
-        feedbackError: lesson.feedbackFirstError,
+        calibrate: lesson.exerciseParams['requires_latency_calibration'] == true,
+        pulse: PulseExercise(
+          bpm: i == count ? lesson.audio['tempo_bpm'] as int : tempos[i % tempos.length],
+          beats: i == count ? 12 : 4,
+          toleranceMs: tolerance,
+          silent: i == count,
+        ),
       ),
-    for (var i = 0; i < lesson.checkItems; i++)
-      Level0Step(
-        kind: 'check',
-        body: 'Удержи пульс, проверка ${i + 1}',
-        templateId: 'T09',
-        tapsRequired: 4,
-        feedbackCorrect: lesson.feedbackCorrect,
-        feedbackError: lesson.feedbackFirstError,
-      ),
-    Level0Step(
-      kind: 'transfer',
-      body: lesson.finalTask,
-      templateId: 'T09',
-      tapsRequired: 4,
-      feedbackCorrect: lesson.feedbackCorrect,
-      feedbackError: lesson.feedbackFirstError,
-    ),
   ];
 }
 

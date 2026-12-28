@@ -36,7 +36,7 @@ class SyntheticPracticeAudioPlayer implements PracticeAudioPlayer {
   }
 
   @override
-  Future<void> play(AudioSequence sequence) {
+  Future<void> play(AudioSequence sequence, {void Function()? onStarted}) {
     if (_disposing != null) return Future.error(StateError('Player disposed'));
     final replacing = _cancel();
     final done = _active = Completer<void>();
@@ -61,7 +61,10 @@ class SyntheticPracticeAudioPlayer implements PracticeAudioPlayer {
           await Future.wait<void>([
             done.future,
             _player.play(BytesSource(wav, mimeType: 'audio/wav')).then((_) {
-              if (!done.isCompleted) WavePulse.wav(wav);
+              if (!done.isCompleted) {
+                onStarted?.call();
+                WavePulse.wav(wav);
+              }
             }),
           ], eagerError: true)
               .timeout(duration + const Duration(seconds: 10));

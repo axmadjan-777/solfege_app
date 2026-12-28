@@ -15,7 +15,7 @@ import 'package:solfege_app/features/practice/trainers/stage_catalog.dart';
 
 class _SilentPlayer implements PracticeAudioPlayer {
   @override
-  Future<void> play(AudioSequence sequence) async {}
+  Future<void> play(AudioSequence sequence, {void Function()? onStarted}) async {}
   @override
   Future<void> dispose() async {}
   @override

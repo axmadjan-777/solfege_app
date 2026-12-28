@@ -144,9 +144,13 @@ void main() {
       () async {
     final output = _Output();
     final player = SyntheticPracticeAudioPlayer(player: output);
-    final first = player.play(const AudioSequence([NoteEvent(60)]));
+    var started = 0;
+    final first = player.play(const AudioSequence([NoteEvent(60)]),
+        onStarted: () => started++);
+    expect(started, 0);
     await Future<void>.delayed(Duration.zero);
     expect(output.starts, hasLength(1));
+    expect(started, 1);
     expect(output.completions.hasListener, isTrue);
     await player.stop();
     expect(output.completions.hasListener, isFalse);
