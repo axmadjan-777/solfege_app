@@ -34,7 +34,7 @@ AudioSequence metronomeClicks({required int bpm, int beats = 4}) {
   return AudioSequence([
     for (var i = 0; i < beats; i++) ...[
       const NoteEvent(37, durationMs: 40),
-      RestEvent(gap),
+      RestEvent(gap - 40),
     ],
   ]);
 }

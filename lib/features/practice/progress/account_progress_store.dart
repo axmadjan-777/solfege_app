@@ -204,6 +204,13 @@ class AccountProgressStore extends ChangeNotifier implements ProgressStore {
     _changed();
   }
 
+  @override
+  void finishStage(String setId, int stage, StageReport report) {
+    if (!isActive) return;
+    _memory.finishStage(setId, stage, report);
+    _changed();
+  }
+
   /// One managed save at a time. A timed-out HTTP request can still complete;
   /// server CAS and write IDs also protect retries against that late request.
   void startSync() {
@@ -470,12 +477,11 @@ class AccountProgressStore extends ChangeNotifier implements ProgressStore {
 }
 
 bool _hasData(ProgressBook book) {
-  final passedStages = book.toJson()['passed_stages'];
   return book.attempts.isNotEmpty ||
       book.competencies.isNotEmpty ||
       book.returns.isNotEmpty ||
-      (passedStages is Map && passedStages.isNotEmpty) ||
-      (passedStages is List && passedStages.isNotEmpty);
+      book.passedStages.isNotEmpty ||
+      book.stageReports.isNotEmpty;
 }
 
 Future<int> _defaultWaitForSave(Future<int> request, Duration timeout) =>

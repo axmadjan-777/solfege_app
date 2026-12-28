@@ -2,6 +2,7 @@ import 'dart:math';
 
 import '../../curriculum/models/practice_set.dart';
 import '../audio/audio_sequence.dart';
+import '../audio/pulse_exercise.dart';
 import 'degree_dictation.dart';
 import 'interval_count.dart';
 import 'interval_ear.dart';
@@ -55,6 +56,7 @@ class StageTask {
     this.audio,
     this.showNotation = false,
     this.visible,
+    this.pulse,
     this.beats = 0,
     this.gapMs = 0,
     this.toleranceMs = 0,
@@ -74,6 +76,7 @@ class StageTask {
   final AudioSequence? audio;
   final bool showNotation;
   final String? visible;
+  final PulseExercise? pulse;
   final int beats;
   final int gapMs;
   final int toleranceMs;
@@ -95,6 +98,7 @@ class StageTask {
         audio: audio,
         showNotation: showNotation,
         visible: visible,
+        pulse: pulse,
         beats: beats,
         gapMs: gapMs,
         toleranceMs: toleranceMs,
@@ -106,12 +110,12 @@ class StageTask {
       );
 
   bool get answerable {
-    return switch (input) {
-      StageInput.choice => choices.contains(answer),
-      StageInput.sequence => answer.split(' ').length == sequenceLength &&
-          answer.split(' ').every(tiles.contains),
-      StageInput.tap => beats > 0 && gapMs > 0 && toleranceMs > 0,
-    };
+    if (input == StageInput.sequence) {
+      final tokens = namesBars ? splitRhythmBar(answer) : answer.split(' ');
+      return tokens.length == sequenceLength && tokens.every(tiles.contains);
+    }
+    if (input == StageInput.choice) return choices.contains(answer);
+    return beats > 0 && gapMs > 0 && toleranceMs > 0;
   }
 }
 
@@ -321,25 +325,6 @@ List<String> _assessedCompetencies(
   return ids.toList();
 }
 
-bool tapsMatchGrid(
-  List<int> elapsedMs, {
-  required int beats,
-  required int gapMs,
-  required int toleranceMs,
-}) {
-  if (elapsedMs.length != beats) return false;
-  for (var i = 0; i < beats; i++) {
-    final hit = OnsetJudge.hit(
-      tapMs: elapsedMs[i],
-      clickMs: gapMs * (i + 1),
-      latencyOffsetMs: 0,
-      toleranceMs: toleranceMs,
-    );
-    if (!hit) return false;
-  }
-  return true;
-}
-
 /// Слова ритма, включая «четвертная пауза» как один знак.
 List<String> splitRhythmBar(String bar) {
   const compounds = ['четвертная пауза', 'половинная пауза'];
@@ -430,12 +415,16 @@ List<String> _coverageKeys(PracticeStage stage) {
   ];
 }
 
-AudioSequence _cadence(List<NoteEvent> notes) {
+AudioSequence _cadence(List<NoteEvent> notes, int tonic) {
+  final transpose = tonic - 60;
   return AudioSequence([
-    const ChordEvent(TonalPrompt.cadenceI),
-    const ChordEvent(TonalPrompt.cadenceIV),
-    const ChordEvent(TonalPrompt.cadenceV),
-    const ChordEvent(TonalPrompt.cadenceI),
+    for (final chord in const [
+      TonalPrompt.cadenceI,
+      TonalPrompt.cadenceIV,
+      TonalPrompt.cadenceV,
+      TonalPrompt.cadenceI,
+    ])
+      ChordEvent([for (final midi in chord) midi + transpose]),
     const RestEvent(500),
     ...notes,
   ]);
@@ -544,7 +533,10 @@ List<StageTask> _degrees(PracticeStage stage, Random random) {
     final durations = _strs(stage.params, 'durations');
     final notes = <NoteEvent>[];
     if (durations.isEmpty) {
-      notes.addAll([for (final midi in midis) NoteEvent(midi)]);
+      final duration = _n(stage.params, 'note_duration_ms', 1000);
+      notes.addAll([
+        for (final midi in midis) NoteEvent(midi, durationMs: duration),
+      ]);
     } else {
       final bar = _fitBar(random, durations, 4);
       for (var i = 0; i < midis.length; i++) {
@@ -564,7 +556,7 @@ List<StageTask> _degrees(PracticeStage stage, Random random) {
           answer: arrived ? 'вернулось домой' : 'висит в воздухе',
           input: StageInput.choice,
           choices: const ['вернулось домой', 'висит в воздухе'],
-          audio: _cadence(notes),
+          audio: _cadence(notes, tonic),
           showNotation: false,
           tonality: key,
           soundedMidi: midis,
@@ -580,7 +572,7 @@ List<StageTask> _degrees(PracticeStage stage, Random random) {
           input: StageInput.sequence,
           tiles: [for (final degree in targets) '$degree'],
           sequenceLength: length,
-          audio: _cadence(notes),
+          audio: _cadence(notes, tonic),
           showNotation: false,
           tonality: key,
           soundedMidi: midis,
@@ -595,7 +587,7 @@ List<StageTask> _degrees(PracticeStage stage, Random random) {
         answer: '${slice.single}',
         input: StageInput.choice,
         choices: [for (final degree in targets) '$degree'],
-        audio: _cadence(notes),
+        audio: _cadence(notes, tonic),
         showNotation: false,
         tonality: key,
         soundedMidi: midis,
@@ -640,9 +632,9 @@ List<StageTask> _intervals(PracticeStage stage, Random random) {
   final count = _count(stage);
   final low = _low(stage, 48);
   final high = _high(stage, 72);
-  final format = stage.params['answer_format'] as String? ?? '';
-  if (stage.stage == 1 || format == 'single_choice_2' && stage.stage == 1) {
-    return _wider(count, low, high, random);
+  final duration = _n(stage.params, 'note_duration_ms', 1000);
+  if (stage.stage == 1) {
+    return _wider(count, low, high, random, duration);
   }
   final labels = switch (stage.stage) {
     2 => const ['м3', 'б3'],
@@ -652,11 +644,12 @@ List<StageTask> _intervals(PracticeStage stage, Random random) {
   final seen = <String>{};
   return [
     for (var i = 0; i < count; i++)
-      _intervalTask(labels, low, high, random, seen),
+      _intervalTask(labels, low, high, random, seen, duration),
   ];
 }
 
-List<StageTask> _wider(int count, int low, int high, Random random) {
+List<StageTask> _wider(
+    int count, int low, int high, Random random, int duration) {
   const pool = [3, 4, 5, 7];
   final tasks = <StageTask>[];
   final seen = <String>{};
@@ -680,11 +673,11 @@ List<StageTask> _wider(int count, int low, int high, Random random) {
         input: StageInput.choice,
         choices: const ['первый шире', 'второй шире'],
         audio: AudioSequence([
-          NoteEvent(bass),
-          NoteEvent(bass + first),
+          NoteEvent(bass, durationMs: duration),
+          NoteEvent(bass + first, durationMs: duration),
           const RestEvent(300),
-          NoteEvent(bass),
-          NoteEvent(bass + second),
+          NoteEvent(bass, durationMs: duration),
+          NoteEvent(bass + second, durationMs: duration),
         ]),
         showNotation: false,
         soundedMidi: [bass, bass + first, bass, bass + second],
@@ -701,6 +694,7 @@ StageTask _intervalTask(
   int high,
   Random random,
   Set<String> seen,
+  int duration,
 ) {
   for (var attempt = 0; attempt < 80; attempt++) {
     final label = labels[random.nextInt(labels.length)];
@@ -714,7 +708,10 @@ StageTask _intervalTask(
       answer: label,
       input: StageInput.choice,
       choices: labels,
-      audio: intervalPlayback(bassMidi: bass, steps: steps, harmonic: false),
+      audio: AudioSequence([
+        NoteEvent(bass, durationMs: duration),
+        NoteEvent(bass + steps, durationMs: duration),
+      ]),
       showNotation: false,
       soundedMidi: [bass, bass + steps],
       bassMidi: bass,
@@ -763,7 +760,7 @@ StageTask _builtInterval(Random random) {
     prompt: fifth ? 'Построй квинту вверх от до' : 'Построй терцию вверх от до',
     answer: upper,
     input: StageInput.sequence,
-    tiles: _syllables,
+    tiles: _chromatic,
     sequenceLength: 1,
     showNotation: false,
     soundedMidi: [fifth ? 67 : 64],
@@ -806,42 +803,38 @@ StageTask _scaleEar(String key) {
 
 List<StageTask> _chordEar(PracticeStage stage, Random random) {
   final count = _count(stage);
-  final names = switch (stage.stage) {
-    1 => const ['major', 'minor'],
-    2 => const ['major', 'minor', 'dim'],
-    _ => const ['major', 'minor', 'dim', 'aug'],
-  };
+  final names = _strs(stage.params, 'chord_types');
+  final low = _low(stage, 48);
+  final high = _high(stage, 72);
   const title = {
     'major': 'большое',
     'minor': 'малое',
     'dim': 'уменьшённое',
     'aug': 'увеличенное',
   };
-  return [
-    for (var i = 0; i < count; i++)
-      _oneChord(names[random.nextInt(names.length)], title, [
-        for (final name in names) title[name]!,
-      ]),
-  ];
-}
-
-StageTask _oneChord(
-  String name,
-  Map<String, String> title,
-  List<String> choices,
-) {
-  final formula = TriadFormulas.byName[name]!;
-  return StageTask(
-    prompt: 'Какое трезвучие?',
-    answer: title[name]!,
-    input: StageInput.choice,
-    choices: choices,
-    audio: AudioSequence([
-      ChordEvent([for (final step in formula) 60 + step]),
-    ]),
-    showNotation: false,
-    soundedMidi: [for (final step in formula) 60 + step],
-  );
+  final choices = [for (final kind in names) title[kind]!];
+  // Draw each voicing only once and include every specified chord type.
+  final pool = <StageTask>[];
+  final required = <StageTask>[];
+  for (final kind in names) {
+    final formula = TriadFormulas.byName[kind]!;
+    final roots = [
+      for (var root = low; root + formula.last <= high; root++) root,
+    ]..shuffle(random);
+    for (final root in roots) {
+      final notes = [for (final step in formula) root + step];
+      (root == roots.first ? required : pool).add(StageTask(
+        prompt: 'Какое трезвучие?',
+        answer: title[kind]!,
+        input: StageInput.choice,
+        choices: choices,
+        audio: AudioSequence([ChordEvent(notes)]),
+        soundedMidi: notes,
+      ));
+    }
+  }
+  pool.shuffle(random);
+  return [...required, ...pool.take(count - required.length)]..shuffle(random);
 }
 
 List<StageTask> _triads(PracticeStage stage, Random random) {
@@ -891,25 +884,30 @@ StageTask _spellTriad(String name, Map<String, String> spoken) {
 
 List<StageTask> _notes(PracticeStage stage, Random random) {
   final count = _count(stage);
-  final pool = switch (stage.stage) {
-    1 => const [60, 62, 64, 65, 67],
-    2 => const [60, 69, 71, 72, 74, 76, 77, 79, 81, 84],
-    3 => const [69, 71, 72, 74, 76, 77, 79],
-    4 => const [48, 50, 52, 53, 55, 57, 59, 60],
-    5 => const [48, 53, 60, 64, 67, 72, 79],
-    _ => const [57, 60, 64, 67, 71, 74, 79],
-  };
+  const firstNotes = [60, 62, 64, 65, 67];
+  const upper = [69, 71, 72, 74, 76, 77, 79];
+  const treble = [57, 59, ...firstNotes, ...upper];
+  const lower = [48, 50, 52, 53, 55, 57, 59, 60];
   final choices =
       stage.stage == 1 ? const ['до', 'ре', 'ми', 'фа', 'соль'] : _syllables;
-  final bass = stage.stage == 4 || stage.stage == 5;
-  return [
-    for (var i = 0; i < count; i++)
-      _oneNote(
-        pool[random.nextInt(pool.length)],
-        choices,
-        bass: bass && (stage.stage == 4 || i.isEven),
-      ),
-  ];
+  final treblePool = switch (stage.stage) {
+    1 => firstNotes,
+    3 => upper,
+    _ => treble,
+  };
+  final bassNotes = <int>[];
+  final trebleNotes = <int>[];
+  final tasks = <StageTask>[];
+  for (var i = 0; i < count; i++) {
+    final bass = stage.stage == 4 || (stage.stage == 5 && i.isEven);
+    final notes = bass ? bassNotes : trebleNotes;
+    if (notes.isEmpty) {
+      notes.addAll(bass ? lower : treblePool);
+      notes.shuffle(random);
+    }
+    tasks.add(_oneNote(notes.removeLast(), choices, bass: bass));
+  }
+  return tasks;
 }
 
 StageTask _oneNote(int midi, List<String> choices, {required bool bass}) {
@@ -952,26 +950,29 @@ List<StageTask> _rhythm(PracticeStage stage, Random random) {
     'tolerance_ms',
     OnsetJudge.toleranceMs(stage.stage),
   );
-  final beats = stage.stage == 1 ? 4 : 4;
   return [
-    for (var i = 0; i < count; i++) _tapTask(stage, random, tolerance, beats),
+    for (var i = 0; i < count; i++)
+      _tapTask(stage, random, tolerance, silent: i >= count ~/ 2),
   ];
 }
 
 StageTask _tapTask(
   PracticeStage stage,
   Random random,
-  int tolerance,
-  int beats,
-) {
+  int tolerance, {
+  required bool silent,
+}) {
   final bpm = _tempo(stage, random);
+  final pulse =
+      PulseExercise(bpm: bpm, beats: 4, toleranceMs: tolerance, silent: silent);
   return StageTask(
-    prompt: 'Тапни вместе с кликом',
+    prompt: 'Держите пульс',
     answer: 'доля',
     input: StageInput.tap,
-    audio: metronomeClicks(bpm: bpm, beats: beats),
+    pulse: pulse,
+    audio: pulse.audio,
     showNotation: stage.showsNotation,
-    beats: beats,
+    beats: pulse.beats,
     gapMs: (60000 / bpm).round(),
     toleranceMs: tolerance,
   );
@@ -984,25 +985,28 @@ List<StageTask> _dictation(PracticeStage stage, Random random) {
   final meters = _strs(stage.params, 'meter');
   return [
     for (var i = 0; i < count; i++)
-      _rhythmChoice(
+      _rhythmTask(
         random,
         tokens,
         bars,
         meters.isEmpty ? '4/4' : meters[i % meters.length],
+        assemble: stage.stage == 2 || i >= count ~/ 2,
       ),
   ];
 }
 
-StageTask _rhythmChoice(
+StageTask _rhythmTask(
   Random random,
   List<String> tokens,
   int bars,
-  String meter,
-) {
+  String meter, {
+  required bool assemble,
+}) {
   final beats = meter.startsWith('3') ? 3 : 4;
   final patterns = <String>[];
   var guard = 0;
-  while (patterns.length < 3 && guard < 40) {
+  final needed = assemble ? 1 : 3;
+  while (patterns.length < needed && guard < 40) {
     guard += 1;
     final namedBars = [
       for (var bar = 0; bar < bars; bar++)
@@ -1016,16 +1020,25 @@ StageTask _rhythmChoice(
     final written = namedBars.map((bar) => bar.join(' ')).join(' / ');
     if (!patterns.contains(written)) patterns.add(written);
   }
-  while (patterns.length < 3) {
-    patterns.add(List.filled(beats, 'четверть').join(' '));
+  if (patterns.length != needed) {
+    throw StateError('Не удалось подобрать разные рисунки для $meter');
   }
   final answer = patterns.first;
   patterns.shuffle(random);
   return StageTask(
-    prompt: bars == 1 ? 'Какой ритм прозвучал?' : 'Какие такты прозвучали?',
+    prompt: assemble
+        ? (bars == 1
+            ? 'Соберите такт $meter'
+            : 'Соберите два такта $meter. Разделите их знаком /')
+        : 'Какой ритм прозвучал?',
     answer: answer,
-    input: StageInput.choice,
-    choices: patterns,
+    input: assemble ? StageInput.sequence : StageInput.choice,
+    choices: assemble ? const [] : patterns,
+    tiles: [
+      if (assemble) ...tokens.map(_durationName),
+      if (assemble && bars > 1) '/',
+    ],
+    sequenceLength: assemble ? splitRhythmBar(answer).length : 0,
     namesBars: true,
     beats: beats,
     showNotation: false,

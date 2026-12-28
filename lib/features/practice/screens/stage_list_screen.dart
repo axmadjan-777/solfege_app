@@ -94,11 +94,64 @@ class _StageListScreenState extends State<StageListScreen> {
                       .lastOrNull,
                 ),
               ),
+              if (offer.access == StageAccess.open) _lastReport(offer),
               if (offer.access == StageAccess.open &&
                   passed.contains(offer.stage))
                 ..._reviewActions(offer.stage),
             ],
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _lastReport(StageOffer offer) {
+    final id = '${widget.set.id}/${offer.stage}';
+    final report = widget.progress?.book.stageReports[id];
+    if (report == null) return const SizedBox.shrink();
+    final spec = widget.set.stages.firstWhere((s) => s.stage == offer.stage);
+    final median = spec.pass['metric'] == 'median_response_ms'
+        ? medianResponseMs(report.responseMs)
+        : null;
+    final count = report.correct.where((ok) => ok).length;
+    final total = report.answers.length;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton.icon(
+          key: Key('stage-result-$id'),
+          icon: const Icon(Icons.history_rounded, size: 18),
+          label: Text('Последний результат · $count из $total'),
+          onPressed: () => showModalBottomSheet<void>(
+            context: context,
+            showDragHandle: true,
+            useSafeArea: true,
+            builder: (context) => SafeArea(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+                children: [
+                  Text(offer.title,
+                      style: Theme.of(context).textTheme.titleLarge),
+                  const SizedBox(height: 8),
+                  Text(
+                      '${report.passed ? "Этап пройден" : "Пока не сдано"} · $count из $total'),
+                  if (median != null)
+                    Text(
+                        'Медиана ответа · ${median.round()} мс из допустимых ${spec.pass['threshold_ms']} мс'),
+                  const Divider(),
+                  for (final (i, answer) in report.answers.indexed)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: Text('${i + 1}'),
+                      title: Text(answer),
+                      subtitle: Text(report.correct[i] ? 'Верно' : 'Ошибка'),
+                      trailing: Text('${report.responseMs[i]} мс'),
+                    ),
+                ],
+              ),
+            ),
+          ),
         ),
       ),
     );

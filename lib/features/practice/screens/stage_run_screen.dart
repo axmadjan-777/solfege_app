@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
@@ -54,7 +56,16 @@ class _StageRunScreenState extends State<StageRunScreen> {
   var _index = 0;
   var _correct = 0;
   var _wrongs = 0;
-  var _replays = SoundReplayButton.freeReplays;
+  int get _budget =>
+      widget.set.stages
+          .firstWhere((s) => s.stage == widget.stage)
+          .params['replays'] as int? ??
+      SoundReplayButton.freeReplays;
+  late int _replays;
+  int _playback = 0;
+  bool _soundError = false;
+  bool _startedPulse = false;
+  Timer? _deadline;
   var _finished = false;
   bool? _correctAnswer;
   String? _detail;
@@ -62,6 +73,8 @@ class _StageRunScreenState extends State<StageRunScreen> {
   final _picks = <String>[];
   final _taps = <int>[];
   final _responseMs = <int>[];
+  final _answers = <String>[];
+  final _outcomes = <bool>[];
 
   StageTask get _task => _plan.tasks[_index];
 
@@ -69,6 +82,7 @@ class _StageRunScreenState extends State<StageRunScreen> {
   void initState() {
     super.initState();
     _seed = widget.seed;
+    _replays = _budget;
     _started = widget.clock.now();
     _sessionId =
         '${widget.set.id}/${widget.stage}/${_started.microsecondsSinceEpoch}/$_seed';
@@ -110,29 +124,57 @@ class _StageRunScreenState extends State<StageRunScreen> {
     }
   }
 
-  void _play() {
+  @override
+  void dispose() {
+    _playback++;
+    _deadline?.cancel();
+    unawaited(widget.player.stop());
+    super.dispose();
+  }
+
+  Future<void> _play({bool replay = false}) async {
     if (!mounted || _blockedReason != null || _finished) return;
-    if (_task.input == StageInput.tap) {
-      _taps.clear();
-      _started = widget.clock.now();
-    }
+    final id = ++_playback;
+    _deadline?.cancel();
     final audio = _task.audio;
     if (audio == null) return;
-    widget.player.play(audio);
+    final pulse = _task.pulse;
+    _taps.clear();
+    _startedPulse = false;
+    try {
+      await widget.player.play(audio, onStarted: () {
+        if (!mounted || id != _playback || pulse == null) return;
+        _started = widget.clock.now();
+        _startedPulse = true;
+        _deadline = Timer(Duration(milliseconds: pulse.endMs), _finishPulse);
+      });
+    } catch (_) {
+      if (!mounted || id != _playback || _correctAnswer != null) return;
+      _deadline?.cancel();
+      setState(() {
+        _startedPulse = false;
+        _soundError = true;
+        if (replay) _replays++;
+      });
+    }
   }
 
   void _replay() {
     if (_replays <= 0 || _correctAnswer != null) return;
     setState(() => _replays -= 1);
-    _play();
+    _play(replay: true);
   }
 
-  void _grade(String value) {
-    if (_correctAnswer != null || _finished) return;
+  void _grade(String value, {String? feedback}) {
+    if (_correctAnswer != null || _finished || _soundError) return;
+    _deadline?.cancel();
+    _playback++;
     final elapsed = widget.clock.now().difference(_started).inMilliseconds;
     final responseMs = elapsed < 0 ? 0 : elapsed;
     _responseMs.add(elapsed);
     final ok = value == _task.answer;
+    _answers.add(_task.input == StageInput.tap ? feedback ?? value : value);
+    _outcomes.add(ok);
     WavePulse.hit(success: ok);
     if (ok) _correct += 1;
     final store = widget.progress;
@@ -148,6 +190,7 @@ class _StageRunScreenState extends State<StageRunScreen> {
         reviewCompetencyId: widget.reviewCompetencyId,
         now: widget.clock.now(),
         responseMs: responseMs,
+        replays: _budget - _replays,
       );
     }
     if (!ok) {
@@ -156,7 +199,7 @@ class _StageRunScreenState extends State<StageRunScreen> {
     }
     setState(() {
       _correctAnswer = ok;
-      _detail = ok ? _plan.correctFeedback : _plan.errorFeedback;
+      _detail = feedback ?? (ok ? _plan.correctFeedback : _plan.errorFeedback);
       _wrongBar =
           ok || !_task.namesBars ? null : wrongBarOf(value, _task.answer);
     });
@@ -210,27 +253,40 @@ class _StageRunScreenState extends State<StageRunScreen> {
   }
 
   void _tapBeat() {
-    if (_correctAnswer != null) return;
-    _taps.add(widget.clock.now().difference(_started).inMilliseconds);
+    if (!_startedPulse || _correctAnswer != null) return;
+    final pulse = _task.pulse!;
+    final elapsed = widget.clock.now().difference(_started).inMilliseconds;
+    if (elapsed < pulse.beatMs(0) - _task.gapMs ~/ 2) return;
+    _taps.add(elapsed);
     WavePulse.hit();
-    if (_taps.length < _task.beats) {
+    if (_taps.length == pulse.beats) {
+      _finishPulse();
+    } else {
       setState(() {});
-      return;
     }
-    final ok = tapsMatchGrid(
-      _taps,
-      beats: _task.beats,
-      gapMs: _task.gapMs,
-      toleranceMs: _task.toleranceMs,
-    );
-    _grade(ok ? _task.answer : 'мимо');
+  }
+
+  void _finishPulse() {
+    if (!_startedPulse || !mounted || _correctAnswer != null) return;
+    _startedPulse = false;
+    final score = _task.pulse!.score(_taps);
+    _grade(score.correct ? _task.answer : 'мимо', feedback: score.feedback);
   }
 
   void _advance() {
+    if (_correctAnswer == null || _finished) return;
     if (_index + 1 >= _plan.tasks.length) {
       final passed = _plan.passed(_correct, responseMs: _responseMs);
-      if (passed && widget.reviewCompetencyId == null) {
-        widget.progress?.markStagePassed(widget.set.id, widget.stage);
+      if (widget.reviewCompetencyId == null) {
+        widget.progress?.finishStage(
+            widget.set.id,
+            widget.stage,
+            StageReport(
+              passed: passed,
+              answers: _answers,
+              correct: _outcomes,
+              responseMs: _responseMs,
+            ));
       }
       setState(() => _finished = true);
       return;
@@ -242,7 +298,7 @@ class _StageRunScreenState extends State<StageRunScreen> {
       _wrongBar = null;
       _picks.clear();
       _taps.clear();
-      _replays = SoundReplayButton.freeReplays;
+      _replays = _budget;
       _started = widget.clock.now();
     });
     _play();
@@ -258,13 +314,15 @@ class _StageRunScreenState extends State<StageRunScreen> {
       _correct = 0;
       _wrongs = 0;
       _responseMs.clear();
+      _answers.clear();
+      _outcomes.clear();
       _finished = false;
       _correctAnswer = null;
       _detail = null;
       _wrongBar = null;
       _picks.clear();
       _taps.clear();
-      _replays = SoundReplayButton.freeReplays;
+      _replays = _budget;
       _started = widget.clock.now();
     });
     _play();
@@ -365,13 +423,11 @@ class _StageRunScreenState extends State<StageRunScreen> {
                       'Медиана ответа: ${medianResponseMs(_responseMs)?.round() ?? 0} мс; '
                       'нужно не более ${_plan.responseThresholdMs} мс'),
               ],
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const PracticeIcon(Icons.check_rounded,
-                    color: AppColors.success),
-                title: const Text('Верных ответов'),
-                subtitle: Text('$_correct из ${_plan.tasks.length}'),
-              ),
+              if (reviewId == null)
+                Text(
+                  'Для сдачи нужно не менее ${(_plan.minAccuracy * _plan.tasks.length).ceil()} верных ответов',
+                  textAlign: TextAlign.center,
+                ),
               const SizedBox(height: 24),
               if (!passed && reviewId == null) ...[
                 OutlinedButton(onPressed: _retry, child: const Text('Ещё раз')),
@@ -458,6 +514,20 @@ class _StageRunScreenState extends State<StageRunScreen> {
   }
 
   Widget _taskBody() {
+    if (_soundError) {
+      return Padding(
+        padding: practiceInset,
+        child: Column(children: [
+          const Text('Звук не запустился. Повтор не списан.'),
+          FilledButton(
+              onPressed: () {
+                setState(() => _soundError = false);
+                _play();
+              },
+              child: const Text('Запустить звук')),
+        ]),
+      );
+    }
     final task = _task;
     final compact = MediaQuery.sizeOf(context).height < 700;
     final tapping = task.input == StageInput.tap;
@@ -472,7 +542,9 @@ class _StageRunScreenState extends State<StageRunScreen> {
       'PR-06' => 'Ноты прозвучат одновременно',
       'PR-07' when task.input == StageInput.sequence =>
         'Нажмите три клавиши по очереди',
-      'PR-09' when tapping => 'Касайтесь круга в такт метроному',
+      'PR-09' when tapping => task.pulse!.silent
+          ? 'После четырёх щелчков продолжите в тишине. Нажмите четыре раза в том же темпе'
+          : 'Слушайте четыре щелчка. На следующие четыре нажимайте в такт',
       _ => task.showNotation && !reading ? task.visible : null,
     };
     return Column(
@@ -558,7 +630,22 @@ class _StageRunScreenState extends State<StageRunScreen> {
           Padding(
               padding: practiceInset,
               child: Column(children: [
-                if (widget.set.id == 'PR-07' && task.tiles.length == 12)
+                if (widget.set.id == 'PR-05' && widget.stage == 1) ...[
+                  PracticePiano(
+                    highest: 72,
+                    selected: [
+                      60,
+                      for (var i = 1; i <= _picks.length; i++)
+                        60 +
+                            _picks.take(i).fold<int>(
+                                0, (v, move) => v + (move == 'тон' ? 2 : 1))
+                    ],
+                    onKey: _keySound,
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                if ((widget.set.id == 'PR-07' || widget.set.id == 'PR-04') &&
+                    task.tiles.length == 12)
                   PracticePiano(
                     selected: [
                       for (final pick in _picks) 60 + task.tiles.indexOf(pick)

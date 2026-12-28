@@ -54,6 +54,42 @@ class CompetencySnapshot {
       );
 }
 
+/// Последний законченный раунд, включая ответы без оценки компетенции.
+class StageReport {
+  StageReport({
+    required this.passed,
+    required List<String> answers,
+    required List<bool> correct,
+    required List<int> responseMs,
+  })  : answers = List.unmodifiable(answers),
+        correct = List.unmodifiable(correct),
+        responseMs = List.unmodifiable(responseMs) {
+    if (answers.length != correct.length ||
+        answers.length != responseMs.length) {
+      throw ArgumentError('Для каждого ответа нужны оценка и время');
+    }
+  }
+
+  final bool passed;
+  final List<String> answers;
+  final List<bool> correct;
+  final List<int> responseMs;
+
+  Map<String, Object?> toJson() => {
+        'passed': passed,
+        'answers': answers,
+        'correct': correct,
+        'response_ms': responseMs,
+      };
+
+  factory StageReport.fromJson(Map<String, dynamic> json) => StageReport(
+        passed: json['passed'] as bool,
+        answers: (json['answers'] as List).cast<String>(),
+        correct: (json['correct'] as List).cast<bool>(),
+        responseMs: (json['response_ms'] as List).cast<int>(),
+      );
+}
+
 class ProgressBook {
   const ProgressBook({
     required this.userId,
@@ -61,6 +97,7 @@ class ProgressBook {
     required this.attempts,
     this.returns = const [],
     this.passedStages = const <String, List<int>>{},
+    this.stageReports = const <String, StageReport>{},
   });
 
   final String userId;
@@ -70,12 +107,14 @@ class ProgressBook {
 
   /// Сданные стадии тренажёра: `PR-01` → `[1, 2]`.
   final Map<String, List<int>> passedStages;
+  final Map<String, StageReport> stageReports;
 
   ProgressBook copyWith({
     Map<String, CompetencySnapshot>? competencies,
     List<AttemptRecord>? attempts,
     List<ScheduledReturn>? returns,
     Map<String, List<int>>? passedStages,
+    Map<String, StageReport>? stageReports,
   }) {
     return ProgressBook(
       userId: userId,
@@ -83,6 +122,7 @@ class ProgressBook {
       attempts: attempts ?? this.attempts,
       returns: returns ?? this.returns,
       passedStages: passedStages ?? this.passedStages,
+      stageReports: stageReports ?? this.stageReports,
     );
   }
 
@@ -94,6 +134,10 @@ class ProgressBook {
         'attempts': [for (final attempt in attempts) attempt.toJson()],
         'returns': [for (final item in returns) item.toJson()],
         'passed_stages': passedStages,
+        if (stageReports.isNotEmpty)
+          'stage_reports': {
+            for (final e in stageReports.entries) e.key: e.value.toJson(),
+          },
       };
 
   factory ProgressBook.fromJson(Map<String, dynamic> json) => ProgressBook(
@@ -119,6 +163,13 @@ class ProgressBook {
             entry.key as String: [
               for (final value in entry.value as List) (value as num).toInt(),
             ],
+        },
+        stageReports: {
+          for (final entry
+              in (json['stage_reports'] as Map? ?? const {}).entries)
+            entry.key as String: StageReport.fromJson(
+              Map<String, dynamic>.from(entry.value as Map),
+            ),
         },
       );
 
@@ -149,6 +200,7 @@ class SessionDraft {
     this.competencyIds,
     this.competencyPolicies = const {},
     this.responseMs = const [],
+    this.replays = 0,
   });
 
   final String competencyId;
@@ -164,6 +216,7 @@ class SessionDraft {
   final List<String>? competencyIds;
   final Map<String, CompetencyProgressPolicy> competencyPolicies;
   final List<int> responseMs;
+  final int replays;
 }
 
 abstract interface class ProgressStore {
@@ -178,6 +231,8 @@ abstract interface class ProgressStore {
   void scheduleReturnInDays(String tag, int days);
 
   void markStagePassed(String setId, int stage);
+
+  void finishStage(String setId, int stage, StageReport report);
 
   List<String> openErrorTags();
 }
@@ -229,7 +284,7 @@ class MemoryProgressStore implements ProgressStore {
           isCorrect: session.correct[i],
           responseMs: i < session.responseMs.length ? session.responseMs[i] : 0,
           hintsUsed: 0,
-          replays: 0,
+          replays: session.replays,
           confidence: null,
           createdAt: now,
           tonality: session.tonality,
@@ -307,15 +362,26 @@ class MemoryProgressStore implements ProgressStore {
     );
   }
 
+  Map<String, List<int>> _withPass(String setId, int stage) {
+    final stages = book.passedStages[setId] ?? const <int>[];
+    if (stages.contains(stage)) return book.passedStages;
+    return {
+      ...book.passedStages,
+      setId: [...stages, stage]
+    };
+  }
+
   @override
   void markStagePassed(String setId, int stage) {
-    final next = {
-      for (final entry in book.passedStages.entries)
-        entry.key: List<int>.of(entry.value),
-    };
-    final stages = next.putIfAbsent(setId, () => <int>[]);
-    if (!stages.contains(stage)) stages.add(stage);
-    book = book.copyWith(passedStages: next);
+    book = book.copyWith(passedStages: _withPass(setId, stage));
+  }
+
+  @override
+  void finishStage(String setId, int stage, StageReport report) {
+    book = book.copyWith(
+      stageReports: {...book.stageReports, '$setId/$stage': report},
+      passedStages: report.passed ? _withPass(setId, stage) : null,
+    );
   }
 
   @override
@@ -383,6 +449,12 @@ class SharedPreferencesProgressStore implements ProgressStore {
   @override
   void markStagePassed(String setId, int stage) {
     _memory.markStagePassed(setId, stage);
+    _preferences.setString(storageKey, jsonEncode(book.toJson()));
+  }
+
+  @override
+  void finishStage(String setId, int stage, StageReport report) {
+    _memory.finishStage(setId, stage, report);
     _preferences.setString(storageKey, jsonEncode(book.toJson()));
   }
 

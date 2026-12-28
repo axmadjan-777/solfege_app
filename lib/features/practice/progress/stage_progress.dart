@@ -114,6 +114,7 @@ bool recordStageAnswer({
   String? reviewCompetencyId,
   required DateTime now,
   int responseMs = 0,
+  int replays = 0,
 }) {
   final spec = set.stages.firstWhere((item) => item.stage == stage);
   final ids = task.competencyIds.toSet().toList();
@@ -160,6 +161,7 @@ bool recordStageAnswer({
     sessionId: sessionId,
     correct: [correct],
     responseMs: [responseMs],
+    replays: replays,
     policy: catalog.config.policy(set.reviewRule),
     tonality: task.tonality,
     coldReview: reviewCompetencyId != null,

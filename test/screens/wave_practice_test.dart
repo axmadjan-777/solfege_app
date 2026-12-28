@@ -16,7 +16,11 @@ import 'package:solfege_app/features/practice/trainers/stage_catalog.dart';
 
 class _SilentPlayer implements PracticeAudioPlayer {
   @override
-  Future<void> play(AudioSequence sequence, {void Function()? onStarted}) async {}
+  Future<void> play(AudioSequence sequence,
+      {void Function()? onStarted}) async {
+    onStarted?.call();
+  }
+
   @override
   Future<void> dispose() async {}
   @override
@@ -105,7 +109,8 @@ void main() {
         } else {
           await tester.tap(tile);
           await tester.pumpAndSettle();
-          final stages = tester.widget<StageListScreen>(find.byType(StageListScreen));
+          final stages =
+              tester.widget<StageListScreen>(find.byType(StageListScreen));
           expect(stages.set.id, id);
           await tester.pageBack();
           await tester.pumpAndSettle();
@@ -166,6 +171,7 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(320, 680));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final player = _SilentPlayer();
+    final clock = FixedClock(DateTime.utc(2026, 12, 1));
     Future<void> start(String id, int stage) async {
       await tester.pumpWidget(MaterialApp(
         theme: AppTheme.wave,
@@ -175,7 +181,7 @@ void main() {
           stage: stage,
           player: player,
           catalog: catalog,
-          clock: const SystemClock(),
+          clock: clock,
           seed: 1,
         ),
       ));
@@ -210,7 +216,14 @@ void main() {
     await pick(find.text('до'));
     expect(find.byType(ReadingStaff), findsNothing);
     await start('PR-09', 1);
+    final pulse =
+        buildStageSession(set: catalog.practiceSet('PR-09'), stage: 1, seed: 1)
+            .tasks
+            .first
+            .pulse!;
+    clock.advance(Duration(milliseconds: pulse.beatMs(0)));
     await pick(find.byKey(const Key('stage-pulse')));
     expect(tester.widget<PulsePad>(find.byType(PulsePad)).taps, 1);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 }
