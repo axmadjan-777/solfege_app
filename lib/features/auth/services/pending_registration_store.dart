@@ -1,9 +1,4 @@
-import 'dart:convert';
-
 import 'package:shared_preferences/shared_preferences.dart';
-
-import '../models/onboarding_data.dart';
-import '../models/musician_level.dart';
 
 class PendingRegistrationStore {
   const PendingRegistrationStore();
@@ -14,13 +9,12 @@ class PendingRegistrationStore {
   static const _showVerifiedSuccessPrefix = 'show_verified_success_';
   static const _passwordRecoveryUserKey = 'password_recovery_user_id';
 
-  Future<void> savePending({
-    required String email,
-    required OnboardingData onboardingData,
-  }) async {
+  // The profile comes from the signed-in account's metadata. Only the
+  // destination of the confirmation email is needed on this device.
+  Future<void> savePending(String email) async {
     final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_onboardingKey);
     await prefs.setString(_emailKey, email.trim());
-    await prefs.setString(_onboardingKey, jsonEncode(_encode(onboardingData)));
   }
 
   Future<void> clearPending() async {
@@ -32,18 +26,6 @@ class PendingRegistrationStore {
   Future<String?> getPendingEmail() async {
     final prefs = await SharedPreferences.getInstance();
     return prefs.getString(_emailKey);
-  }
-
-  Future<OnboardingData?> getPendingOnboarding() async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_onboardingKey);
-    if (raw == null) return null;
-    return _decode(jsonDecode(raw) as Map<String, dynamic>);
-  }
-
-  Future<bool> hasPendingRegistration() async {
-    final email = await getPendingEmail();
-    return email != null && email.isNotEmpty;
   }
 
   Future<bool> hasShownVerifiedSuccess(String userId) async {
@@ -84,23 +66,5 @@ class PendingRegistrationStore {
   Future<bool> isPasswordRecoveryPending(String userId) async {
     final prefs = await SharedPreferences.getInstance();
     return prefs.getString(_passwordRecoveryUserKey) == userId;
-  }
-
-  Map<String, dynamic> _encode(OnboardingData data) {
-    return {
-      'displayName': data.displayName,
-      'age': data.age,
-      'musicianLevel': data.musicianLevel?.dbValue,
-    };
-  }
-
-  OnboardingData _decode(Map<String, dynamic> json) {
-    return OnboardingData(
-      displayName: json['displayName'] as String? ?? '',
-      age: json['age'] as int?,
-      musicianLevel: json['musicianLevel'] == null
-          ? null
-          : MusicianLevel.fromDb(json['musicianLevel'] as String),
-    );
   }
 }

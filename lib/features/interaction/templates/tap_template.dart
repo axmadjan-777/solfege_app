@@ -188,7 +188,7 @@ class _TapPulseTemplateState extends State<TapPulseTemplate>
   @override
   Widget build(BuildContext context) {
     final exercise = _exercise;
-    final quiet = exercise.silent && _beat >= 0;
+    final quiet = exercise.isSilent(_beat);
     final label = _beat < 0
         ? 'Отсчёт · ${-_beat}'
         : quiet

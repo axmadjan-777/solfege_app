@@ -4,7 +4,9 @@ import '../progress/account_progress_store.dart';
 
 /// Consent and recovery actions are product choices, not implicit migrations.
 class AccountProgressNotice extends StatefulWidget {
-  const AccountProgressNotice({super.key, required this.store});
+  const AccountProgressNotice(
+      {super.key, required this.store, this.backupOnly = false});
+  final bool backupOnly;
   final AccountProgressStore store;
   @override
   State<AccountProgressNotice> createState() => _AccountProgressNoticeState();
@@ -52,10 +54,23 @@ class _AccountProgressNoticeState extends State<AccountProgressNotice> {
       animation: widget.store,
       builder: (context, _) {
         final store = widget.store;
+        if (widget.backupOnly) {
+          if (!store.hasBackup) return const SizedBox.shrink();
+          return ListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+            leading: const Icon(Icons.restore_rounded),
+            title: const Text('Резервная копия'),
+            subtitle: const Text('Восстановить сохранённый прогресс'),
+            onTap: _busy
+                ? null
+                : () => _action(store.restoreBackup,
+                    confirmation:
+                        'Восстановить последнюю резервную копию в этом аккаунте? Текущая копия тоже останется в резерве.'),
+          );
+        }
         final conflict = store.state == AccountSyncState.conflict ||
             store.state == AccountSyncState.legacyRemote;
         if (!store.hasLegacy &&
-            !store.hasBackup &&
             !conflict &&
             store.state != AccountSyncState.error) {
           return const SizedBox.shrink();
@@ -115,14 +130,6 @@ class _AccountProgressNoticeState extends State<AccountProgressNotice> {
                             onPressed:
                                 _busy ? null : () => _action(store.retrySync),
                             child: const Text('Повторить синхронизацию')),
-                      if (store.hasBackup)
-                        TextButton(
-                            onPressed: _busy
-                                ? null
-                                : () => _action(store.restoreBackup,
-                                    confirmation:
-                                        'Восстановить последнюю резервную копию в этом аккаунте? Текущая копия тоже останется в резерве.'),
-                            child: const Text('Резервная копия')),
                       if (_busy) const LinearProgressIndicator(),
                     ]),
               )),

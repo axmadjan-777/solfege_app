@@ -11,20 +11,44 @@ import 'auth_screen.dart';
 class OnboardingLevelScreen extends StatefulWidget {
   const OnboardingLevelScreen({
     super.key,
+    this.onComplete,
     required this.onboardingData,
   });
 
   final OnboardingData onboardingData;
+  final Future<void> Function(OnboardingData)? onComplete;
 
   @override
   State<OnboardingLevelScreen> createState() => _OnboardingLevelScreenState();
 }
 
 class _OnboardingLevelScreenState extends State<OnboardingLevelScreen> {
-  MusicianLevel? _selectedLevel = MusicianLevel.beginner;
+  late MusicianLevel _selectedLevel =
+      widget.onboardingData.musicianLevel ?? MusicianLevel.beginner;
+  bool _saving = false;
+  String? _error;
 
-  void _goNext() {
-    if (_selectedLevel == null) return;
+  Future<void> _goNext() async {
+    if (_saving) return;
+    final complete = widget.onComplete;
+    if (complete != null) {
+      setState(() {
+        _saving = true;
+        _error = null;
+      });
+      try {
+        await complete(
+            widget.onboardingData.copyWith(musicianLevel: _selectedLevel));
+      } catch (_) {
+        if (mounted) {
+          setState(() =>
+              _error = 'Не удалось сохранить профиль. Повторите попытку.');
+        }
+      } finally {
+        if (mounted) setState(() => _saving = false);
+      }
+      return;
+    }
 
     Navigator.of(context).push(
       authRoute(
@@ -45,13 +69,16 @@ class _OnboardingLevelScreenState extends State<OnboardingLevelScreen> {
       subtitle: 'Выберите, что вам ближе',
       currentStep: 3,
       totalSteps: 3,
-      nextLabel: 'Продолжить',
+      nextLabel: widget.onComplete == null
+          ? 'Продолжить'
+          : (_saving ? 'Сохраняем…' : 'Сохранить'),
       onBack: () => Navigator.of(context).pop(),
       onNext: _goNext,
-      canGoNext: _selectedLevel != null,
-      waveIntensity: .9 + (_selectedLevel?.index ?? 0) * .1,
+      canGoNext: !_saving,
+      waveIntensity: .9 + _selectedLevel.index * .1,
       child: Column(
         children: [
+          if (_error != null) Semantics(liveRegion: true, child: Text(_error!)),
           for (final level in MusicianLevel.values) ...[
             if (level != MusicianLevel.values.first) const SizedBox(height: 11),
             MusicianLevelCard(

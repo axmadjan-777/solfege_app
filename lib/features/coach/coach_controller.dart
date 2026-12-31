@@ -58,6 +58,7 @@ class CoachController extends ChangeNotifier {
   ValueChanged<int>? onShowTab;
 
   bool get done => _done;
+  bool get inLesson => step?.targetId?.startsWith("lesson-") == true;
 
   bool get visible => armed && !_done && index < steps.length;
 
@@ -89,7 +90,12 @@ class CoachController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void skip() => finish();
+  bool skipped = false;
+  void skip() {
+    if (!visible) return;
+    skipped = true;
+    finish();
+  }
 
   void finish({bool persist = true}) {
     if (_done) return;

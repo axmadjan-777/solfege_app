@@ -6,6 +6,7 @@ import '../../../core/theme/app_colors.dart';
 import '../models/scale.dart';
 import 'key_signature_lookup.dart';
 import 'treble_staff_layout.dart';
+import 'solfege_notes.dart';
 
 class StaffPaintConfig {
   const StaffPaintConfig({
@@ -66,6 +67,7 @@ abstract final class StaffPaintHelpers {
     const x = 10.0;
     final y = gLineY - clef.height * .6;
     clef.paint(canvas, Offset(x, y));
+    clef.dispose();
   }
 
   static void drawKeySignature(
@@ -78,7 +80,7 @@ abstract final class StaffPaintHelpers {
     final symbol = TrebleStaffLayout.accidentalSymbol(info.category);
     final midis = TrebleStaffLayout.keySignatureMidis(scale);
     final noteNames = TrebleStaffLayout.keySignatureNoteNames(scale);
-    var x = 10 + config.clefWidth;
+    var x = 15 + config.clefWidth;
     for (var i = 0; i < midis.length; i++) {
       final y = TrebleStaffLayout.yForWrittenNote(
         midis[i],
@@ -89,6 +91,28 @@ abstract final class StaffPaintHelpers {
       _drawAccidental(canvas, Offset(x, y), symbol);
       x += config.accidentalSpacing;
     }
+  }
+
+  /// An accidental replaces the whole key-signature alteration for a letter.
+  static String accidentalFor(String name, {Scale? scale}) {
+    final letter = SolfegeNotes.letterIndex(name);
+    final key = scale == null
+        ? null
+        : TrebleStaffLayout.keySignatureNoteNames(scale)
+            .where((n) => SolfegeNotes.letterIndex(n) == letter)
+            .firstOrNull;
+    if (name == (key ?? SolfegeNotes.naturalNames[letter])) return '';
+    if (name.endsWith('-дубль-диез')) return '𝄪';
+    if (name.endsWith('-дубль-бемоль')) return '𝄫';
+    if (name.endsWith('-диез')) return '♯';
+    if (name.endsWith('-бемоль')) return '♭';
+    return '♮';
+  }
+
+  static void drawNoteAccidental(Canvas canvas, Offset note, String sign) {
+    if (sign.isEmpty) return;
+    final width = sign == '𝄪' || sign == '𝄫' ? 21.0 : 17.5;
+    _drawAccidental(canvas, Offset(note.dx - width, note.dy), sign);
   }
 
   static void drawNoteHead(
@@ -131,7 +155,7 @@ abstract final class StaffPaintHelpers {
       topPadding: config.topPadding,
       lineGap: config.lineGap,
     );
-    const ledgerWidth = 16.0;
+    const ledgerWidth = 25.0;
 
     for (final ledgerY in ledgerLines) {
       canvas.drawLine(
@@ -196,6 +220,7 @@ abstract final class StaffPaintHelpers {
       textDirection: TextDirection.ltr,
     )..layout();
     tp.paint(canvas, Offset(center.dx - tp.width / 2, center.dy - 18));
+    tp.dispose();
   }
 
   static void _drawAccidental(Canvas canvas, Offset center, String symbol) {
@@ -205,13 +230,20 @@ abstract final class StaffPaintHelpers {
         style: const TextStyle(
           fontFamily: 'NotoMusic',
           height: 1,
-          fontSize: 15,
+          fontSize: 20,
           color: AppColors.textPrimary,
           fontWeight: FontWeight.w600,
         ),
       ),
       textDirection: TextDirection.ltr,
     )..layout();
-    tp.paint(canvas, Offset(center.dx, center.dy - tp.height / 2));
+    tp.paint(
+        canvas,
+        Offset(
+            center.dx,
+            center.dy -
+                tp.height / 2 -
+                (symbol == '♭' || symbol == '𝄫' ? 4 : 1)));
+    tp.dispose();
   }
 }

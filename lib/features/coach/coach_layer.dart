@@ -149,44 +149,94 @@ class _CoachOverlayState extends State<CoachOverlay> {
   Widget build(BuildContext context) {
     final coach = _coach;
     final step = coach?.step;
-    return Stack(
-      children: [
-        widget.child,
-        if (coach != null && step != null)
-          Positioned.fill(
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final size = Size(constraints.maxWidth, constraints.maxHeight);
-                _measureSoon();
-                final clipped = _hole?.inflate(8).intersect(Offset.zero & size);
-                final hole =
-                    clipped == null || clipped.isEmpty ? null : clipped;
-                return Stack(
-                  children: [
-                    if (hole != null) ..._dim(size, hole),
-                    if (hole != null)
-                      Positioned.fromRect(
-                        rect: hole,
-                        child: const IgnorePointer(
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              border: Border.fromBorderSide(
-                                BorderSide(color: AppColors.primary, width: 2),
+    final inline = coach?.inLesson == true;
+    return Column(verticalDirection: VerticalDirection.up, children: [
+      Expanded(
+          key: const ValueKey("coach-content"),
+          child: Stack(
+            children: [
+              widget.child,
+              if (!inline && coach != null && step != null)
+                Positioned.fill(
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final size =
+                          Size(constraints.maxWidth, constraints.maxHeight);
+                      _measureSoon();
+                      final clipped =
+                          _hole?.inflate(8).intersect(Offset.zero & size);
+                      final hole =
+                          clipped == null || clipped.isEmpty ? null : clipped;
+                      return Stack(
+                        children: [
+                          if (hole != null) ..._dim(size, hole),
+                          if (hole != null)
+                            Positioned.fromRect(
+                              rect: hole,
+                              child: const IgnorePointer(
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    border: Border.fromBorderSide(
+                                      BorderSide(
+                                          color: AppColors.primary, width: 2),
+                                    ),
+                                    borderRadius:
+                                        BorderRadius.all(Radius.circular(16)),
+                                  ),
+                                ),
                               ),
-                              borderRadius:
-                                  BorderRadius.all(Radius.circular(16)),
                             ),
-                          ),
-                        ),
-                      ),
-                    _card(size, hole, step, coach),
-                  ],
-                );
-              },
-            ),
-          ),
-      ],
-    );
+                          _card(size, hole, step, coach),
+                        ],
+                      );
+                    },
+                  ),
+                ),
+            ],
+          )),
+      if (inline && step != null && coach != null)
+        _lessonHint(context, step, coach),
+    ]);
+  }
+
+  Widget _lessonHint(
+      BuildContext context, CoachStep step, CoachController coach) {
+    final size = MediaQuery.sizeOf(context);
+    return Material(
+        color: AppColors.surface,
+        child: SafeArea(
+            bottom: false,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: size.height * .29),
+              child: SingleChildScrollView(
+                key: ValueKey(step.action),
+                padding: const EdgeInsets.fromLTRB(16, 6, 8, 6),
+                child: Row(children: [
+                  Expanded(
+                      child: Semantics(
+                          liveRegion: true,
+                          child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                    'Шаг ${coach.index + 1} из ${coach.steps.length} · ${step.title}',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .labelMedium
+                                        ?.copyWith(color: AppColors.primary)),
+                                const SizedBox(height: 3),
+                                Text(step.body,
+                                    style:
+                                        Theme.of(context).textTheme.bodyMedium),
+                              ]))),
+                  Semantics(
+                      label: 'Пропустить',
+                      child: IconButton(
+                          onPressed: coach.skip,
+                          icon: const Icon(Icons.close_rounded))),
+                ]),
+              ),
+            )));
   }
 
   List<Widget> _dim(Size size, Rect hole) {

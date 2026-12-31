@@ -7,7 +7,6 @@ import '../../../core/supabase/supabase_config.dart';
 import '../models/onboarding_data.dart';
 import '../models/onboarding_metadata.dart';
 import 'pending_registration_store.dart';
-import 'profile_service.dart';
 
 /// Чем закончилась попытка завершить подтверждение по ссылке из письма.
 enum EmailLinkOutcome {
@@ -34,15 +33,12 @@ class EmailLinkResult {
 
 class AuthService {
   AuthService({
-    ProfileService? profileService,
     PendingRegistrationStore? pendingStore,
     LocalStorage? sessionStorage,
-  })  : _profileService = profileService ?? const ProfileService(),
-        _pendingStore = pendingStore ?? const PendingRegistrationStore(),
+  })  : _pendingStore = pendingStore ?? const PendingRegistrationStore(),
         _sessionStorage =
             sessionStorage ?? SupabaseClientProvider.sessionStorage;
 
-  final ProfileService _profileService;
   final PendingRegistrationStore _pendingStore;
   final LocalStorage _sessionStorage;
 
@@ -208,11 +204,7 @@ class AuthService {
       return 'Ссылка подтверждения устарела или уже была использована. '
           'Запросите новое письмо кнопкой ниже.';
     }
-    final detail = (description ?? '').trim();
-    if (detail.isEmpty) {
-      return 'Не удалось подтвердить почту. Запросите новое письмо.';
-    }
-    return 'Не удалось подтвердить почту: $detail';
+    return 'Не удалось подтвердить почту. Запросите новое письмо.';
   }
 
   OtpType _otpTypeFromString(String? raw) {
@@ -238,31 +230,13 @@ class AuthService {
     required String password,
     required OnboardingData onboardingData,
   }) async {
-    late final AuthResponse response;
-    try {
-      response = await SupabaseClientProvider.client.auth.signUp(
-        email: email.trim(),
-        password: password,
-        data: OnboardingMetadata.toUserMetadata(onboardingData),
-        emailRedirectTo: SupabaseConfig.emailRedirectUrl,
-      );
-    } on AuthException catch (error) {
-      throw _mapEmailAuthError(error, accountWasBeingCreated: true);
-    }
-
-    if (response.session != null) {
-      await _profileService.ensureCurrentUserProfile(
-        onboardingData: onboardingData,
-        authUserId: response.user?.id,
-      );
-      await _pendingStore.clearPending();
-    } else {
-      await _pendingStore.savePending(
-        email: email,
-        onboardingData: onboardingData,
-      );
-    }
-
+    final response = await SupabaseClientProvider.client.auth.signUp(
+      email: email.trim(),
+      password: password,
+      data: OnboardingMetadata.toUserMetadata(onboardingData),
+      emailRedirectTo: SupabaseConfig.emailRedirectUrl,
+    );
+    if (response.session == null) await _pendingStore.savePending(email);
     return response;
   }
 
@@ -277,96 +251,15 @@ class AuthService {
   }
 
   Future<void> resetPassword(String email) async {
-    try {
-      await SupabaseClientProvider.client.auth.resetPasswordForEmail(
-        email.trim(),
-        redirectTo: SupabaseConfig.emailRedirectUrl,
-      );
-    } on AuthException catch (error) {
-      throw _mapEmailAuthError(error, accountWasBeingCreated: false);
-    }
+    await SupabaseClientProvider.client.auth.resetPasswordForEmail(email.trim(),
+        redirectTo: SupabaseConfig.emailRedirectUrl);
   }
 
   Future<void> resendConfirmationEmail(String email) async {
-    try {
-      await SupabaseClientProvider.client.auth.resend(
+    await SupabaseClientProvider.client.auth.resend(
         type: OtpType.signup,
         email: email.trim(),
-        emailRedirectTo: SupabaseConfig.emailRedirectUrl,
-      );
-    } on AuthException catch (error) {
-      throw _mapEmailAuthError(error, accountWasBeingCreated: false);
-    }
-  }
-
-  AuthException _mapEmailAuthError(
-    AuthException error, {
-    required bool accountWasBeingCreated,
-  }) {
-    final code = error.code;
-    final message = error.message;
-    final lowerMessage = message.toLowerCase();
-    final accountState =
-        accountWasBeingCreated ? 'Запрос отклонён, аккаунт не создан. ' : '';
-
-    final isEmailRateLimit = code == 'over_email_send_rate_limit' ||
-        code == 'over_request_rate_limit' ||
-        error.statusCode == '429' ||
-        lowerMessage.contains('email rate limit') ||
-        lowerMessage.contains('rate limit exceeded');
-    if (isEmailRateLimit) {
-      return AuthException(
-        '$accountState'
-        'Supabase исчерпал лимит отправки email. Встроенный почтовый сервис '
-        'разрешает только 2 письма в час. '
-        'Подождите и повторите попытку; для обычных пользователей подключите '
-        'собственный SMTP в Supabase → Authentication → Emails → SMTP Settings.',
-        statusCode: error.statusCode,
-        code: code,
-      );
-    }
-
-    final isAddressNotAuthorized = code == 'email_address_not_authorized' ||
-        lowerMessage.contains('email address not authorized') ||
-        lowerMessage.contains('not authorized to send');
-    if (isAddressNotAuthorized) {
-      return AuthException(
-        '$accountState'
-        'Встроенный SMTP Supabase отправляет письма только участникам команды '
-        'проекта. Добавьте адрес в команду или подключите собственный '
-        'SMTP для регистрации пользователей.',
-        statusCode: error.statusCode,
-        code: code,
-      );
-    }
-
-    final isDatabaseFailure = lowerMessage.contains('database error') ||
-        lowerMessage.contains('saving new user');
-    if (isDatabaseFailure) {
-      return AuthException(
-        '$accountState'
-        'Supabase не смог сохранить пользователя. Проверьте Auth logs и '
-        'триггер public.handle_new_user; затем повторно примените '
-        'supabase/schema.sql в SQL Editor.',
-        statusCode: error.statusCode,
-        code: code,
-      );
-    }
-
-    final isSignupDisabled = code == 'signup_disabled' ||
-        lowerMessage.contains('signups not allowed') ||
-        lowerMessage.contains('signup is disabled');
-    if (isSignupDisabled) {
-      return AuthException(
-        '$accountState'
-        'Регистрация отключена в Supabase. Включите Allow new users to sign up '
-        'в Authentication → Sign In / Providers.',
-        statusCode: error.statusCode,
-        code: code,
-      );
-    }
-
-    return error;
+        emailRedirectTo: SupabaseConfig.emailRedirectUrl);
   }
 
   Future<User?> reloadUser([String? accessToken]) async {
@@ -443,4 +336,35 @@ class AuthService {
     await SupabaseClientProvider.client.auth.signOut();
     await _pendingStore.clearPending();
   }
+}
+
+/// Keep addresses, provider diagnostics and transport errors out of the UI.
+String authErrorMessage(Object error) {
+  if (error is AuthException) {
+    final message = error.message.toLowerCase();
+    if (error.statusCode == '429' ||
+        message.contains('rate limit') ||
+        {'over_request_rate_limit', 'over_email_send_rate_limit'}
+            .contains(error.code)) {
+      return 'Слишком много запросов. Попробуйте позже.';
+    }
+    if (error.code == 'invalid_credentials' ||
+        message.contains('invalid login credentials')) {
+      return 'Неверная почта или пароль.';
+    }
+    return switch (error.code) {
+      'email_not_confirmed' => 'Подтвердите почту по ссылке из письма.',
+      'user_already_exists' ||
+      'email_exists' =>
+        'Этот адрес уже занят. Попробуйте войти.',
+      'signup_disabled' => 'Регистрация временно недоступна.',
+      'weak_password' => 'Выберите более надёжный пароль.',
+      'same_password' => 'Введите пароль, отличный от текущего.',
+      'email_address_invalid' ||
+      'email_address_not_authorized' =>
+        'Проверьте адрес электронной почты.',
+      _ => 'Не удалось выполнить запрос. Проверьте соединение и повторите.',
+    };
+  }
+  return 'Не удалось выполнить запрос. Проверьте соединение и повторите.';
 }

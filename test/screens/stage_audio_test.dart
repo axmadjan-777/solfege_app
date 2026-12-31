@@ -171,4 +171,29 @@ void main() {
     });
     expect(book.book.attempts, hasLength(16));
   });
+
+  testWidgets(
+      'Speed round has seven tappable answers at 320 px without scrolling',
+      (t) async {
+    await open(t, 'PR-08', 3);
+    await t.binding.setSurfaceSize(const Size(320, 568));
+    await t.pumpAndSettle();
+    for (final name in ['до', 'ре', 'ми', 'фа', 'соль', 'ля', 'си']) {
+      expect(find.text(name).hitTestable(), findsOneWidget, reason: name);
+    }
+  });
+
+  testWidgets('Scale slots stay in place when a long step is selected',
+      (t) async {
+    await open(t, 'PR-05', 1);
+    List<Rect> slots() => [
+          for (int i = 0; i < 7; i++) t.getRect(find.byKey(ValueKey('slot-$i')))
+        ];
+    final first = slots();
+    for (final move in ['тон', 'тон', 'полутон', 'тон']) {
+      await t.tap(find.widgetWithText(FilledButton, move));
+      await t.pumpAndSettle();
+      expect(slots(), first);
+    }
+  });
 }

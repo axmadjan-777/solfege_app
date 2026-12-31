@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../utils/solfege_notes.dart';
 
 class ScaleNotesRow extends StatelessWidget {
   const ScaleNotesRow({
@@ -15,13 +16,15 @@ class ScaleNotesRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (compact) {
-      return Text(
-        notes.join(' · '),
-        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: AppColors.textSecondary,
-              letterSpacing: 0.5,
-            ),
-      );
+      return Wrap(spacing: 5, runSpacing: 4, children: [
+        for (final note in notes)
+          Text(SolfegeNotes.display(note),
+              softWrap: false,
+              style: Theme.of(context)
+                  .textTheme
+                  .bodyMedium
+                  ?.copyWith(color: AppColors.textSecondary)),
+      ]);
     }
 
     return Wrap(

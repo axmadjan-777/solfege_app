@@ -153,7 +153,7 @@ class NoteTrainerController extends ChangeNotifier {
     final expected = current.expectedNotes[index];
     if (!samePitch(note, expected)) {
       feedback =
-          'Попробуйте еще раз! Вы нажали ${shortName(note)}, а нужна нота ${shortName(expected)}';
+          'Попробуйте еще раз! Вы нажали ${currentNoteLabel(note)}, нужна ${currentNoteLabel(expected)}';
       tone = FeedbackTone.wrong;
       shakeTick += 1;
       onMiss();

@@ -9,9 +9,11 @@ import '../widgets/onboarding_scaffold.dart';
 import 'onboarding_level_screen.dart';
 
 class OnboardingAgeScreen extends StatefulWidget {
-  const OnboardingAgeScreen({super.key, required this.onboardingData});
+  const OnboardingAgeScreen(
+      {super.key, this.onComplete, required this.onboardingData});
 
   final OnboardingData onboardingData;
+  final Future<void> Function(OnboardingData)? onComplete;
 
   @override
   State<OnboardingAgeScreen> createState() => _OnboardingAgeScreenState();
@@ -21,7 +23,8 @@ class _OnboardingAgeScreenState extends State<OnboardingAgeScreen> {
   static const _minAge = 6;
   static const _maxAge = 90;
 
-  late int _selectedAge = widget.onboardingData.age ?? 18;
+  late int _selectedAge =
+      widget.onboardingData.hasAge ? widget.onboardingData.age! : 18;
   late final _wheel =
       FixedExtentScrollController(initialItem: _selectedAge - _minAge);
 
@@ -46,6 +49,7 @@ class _OnboardingAgeScreenState extends State<OnboardingAgeScreen> {
       authRoute(
           context,
           (_) => OnboardingLevelScreen(
+                onComplete: widget.onComplete,
                 onboardingData:
                     widget.onboardingData.copyWith(age: _selectedAge),
               )),

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../services/auth_service.dart';
 import '../widgets/auth_layout.dart';
@@ -28,6 +27,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
   late final TextEditingController _confirmPasswordController =
       TextEditingController();
   bool _isLoading = false;
+  String? _error;
 
   @override
   void dispose() {
@@ -37,9 +37,12 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
   }
 
   Future<void> _updatePassword() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (_isLoading || !_formKey.currentState!.validate()) return;
 
-    setState(() => _isLoading = true);
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
     try {
       await _authService.updatePassword(_passwordController.text);
       await widget.onPasswordUpdated();
@@ -47,11 +50,8 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Пароль обновлён')),
       );
-    } on AuthException catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error.message)),
-      );
+    } catch (error) {
+      if (mounted) setState(() => _error = authErrorMessage(error));
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -62,6 +62,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
     return Form(
       key: _formKey,
       child: AuthLayout(
+        error: _error,
         title: 'Новый пароль',
         subtitle: 'Придумайте новый пароль для входа в аккаунт',
         icon: Icons.lock_outline_rounded,

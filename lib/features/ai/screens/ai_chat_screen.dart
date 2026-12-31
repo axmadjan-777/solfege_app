@@ -257,7 +257,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!_scrollController.hasClients) return;
       _scrollController.animateTo(
-        _scrollController.position.maxScrollExtent,
+        _scrollController.position.minScrollExtent,
         duration: const Duration(milliseconds: 250),
         curve: Curves.easeOut,
       );
@@ -269,59 +269,72 @@ class _AiChatScreenState extends State<AiChatScreen> {
     return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
-        child: Column(
-          children: [
-            if (MediaQuery.viewInsetsOf(context).bottom == 0)
-              _buildHeader(context),
-            if (_historyWarning != null)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
-                child: Row(
-                  children: [
-                    Expanded(child: Text(_historyWarning!)),
-                    TextButton(
-                      onPressed:
-                          _isLoading || _loadingHistory ? null : _loadHistory,
-                      child: const Text('Обновить'),
-                    ),
-                  ],
-                ),
-              ),
-            Expanded(
-              child: _loadingHistory
-                  ? const Align(
-                      alignment: Alignment.centerLeft,
-                      child: Padding(
-                        padding: EdgeInsets.all(24),
-                        child: Text('Листаю старые ноты'),
+        child: LayoutBuilder(builder: (context, box) {
+          final compact =
+              box.maxHeight < MediaQuery.textScalerOf(context).scale(360);
+          return Column(
+            children: [
+              if (!compact && MediaQuery.viewInsetsOf(context).bottom == 0)
+                _buildHeader(context),
+              if (_historyWarning != null)
+                ConstrainedBox(
+                    constraints: BoxConstraints(maxHeight: box.maxHeight * .24),
+                    child: SingleChildScrollView(
+                        child: Padding(
+                      padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+                      child: Row(
+                        children: [
+                          Expanded(child: Text(_historyWarning!)),
+                          TextButton(
+                            onPressed: _isLoading || _loadingHistory
+                                ? null
+                                : _loadHistory,
+                            child: const Text('Обновить'),
+                          ),
+                        ],
                       ),
-                    )
-                  : _messages.isEmpty
-                      ? const _EmptyChat()
-                      : ListView.builder(
-                          controller: _scrollController,
-                          padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
-                          itemCount: _messages.length +
-                              (_isLoading ? 1 : 0) +
-                              (_errorDetails != null ? 1 : 0),
-                          itemBuilder: (context, index) {
-                            if (index < _messages.length) {
-                              return _MessageBubble(
-                                  message: _messages[index],
-                                  onPlay: _playThird,
-                                  onPractice: widget.onPractice);
-                            }
-                            if (_isLoading) return const ThinkingBubble();
-                            return _ErrorBubble(
-                              details: _errorDetails!,
-                              onRetry: _requestAnswer,
-                            );
-                          },
+                    ))),
+              Expanded(
+                child: _loadingHistory
+                    ? const Align(
+                        alignment: Alignment.centerLeft,
+                        child: Padding(
+                          padding: EdgeInsets.all(24),
+                          child: Text('Листаю старые ноты'),
                         ),
-            ),
-            _buildComposer(context),
-          ],
-        ),
+                      )
+                    : _messages.isEmpty
+                        ? const _EmptyChat()
+                        : ListView.builder(
+                            reverse: true,
+                            controller: _scrollController,
+                            padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+                            itemCount: _messages.length +
+                                (_isLoading ? 1 : 0) +
+                                (_errorDetails != null ? 1 : 0),
+                            itemBuilder: (context, row) {
+                              final index = _messages.length -
+                                  1 -
+                                  row +
+                                  (_isLoading || _errorDetails != null ? 1 : 0);
+                              if (index < _messages.length) {
+                                return _MessageBubble(
+                                    message: _messages[index],
+                                    onPlay: _playThird,
+                                    onPractice: widget.onPractice);
+                              }
+                              if (_isLoading) return const ThinkingBubble();
+                              return _ErrorBubble(
+                                details: _errorDetails!,
+                                onRetry: _requestAnswer,
+                              );
+                            },
+                          ),
+              ),
+              _buildComposer(context, compact: compact),
+            ],
+          );
+        }),
       ),
     );
   }
@@ -346,7 +359,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
     ]);
   }
 
-  Widget _buildComposer(BuildContext context) {
+  Widget _buildComposer(BuildContext context, {required bool compact}) {
     return Container(
       margin: const EdgeInsets.fromLTRB(16, 8, 16, 14),
       padding: const EdgeInsets.fromLTRB(16, 4, 4, 4),
@@ -356,7 +369,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
         border: Border.all(color: AppColors.border),
       ),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Expanded(
             child: TextField(
@@ -364,7 +377,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
               controller: _inputController,
               readOnly: _loadingHistory,
               minLines: 1,
-              maxLines: 4,
+              maxLines: compact ? 1 : 4,
               maxLength: _maxMessageLength,
               textCapitalization: TextCapitalization.sentences,
               decoration: const InputDecoration(

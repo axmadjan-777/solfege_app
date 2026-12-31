@@ -13,14 +13,12 @@ class EmailVerificationPendingScreen extends StatefulWidget {
   const EmailVerificationPendingScreen({
     super.key,
     required this.email,
-    this.onboardingData = const OnboardingData(),
     this.authService,
     this.onConfirmed,
     this.initialMessage,
   });
 
   final String email;
-  final OnboardingData onboardingData;
   final AuthService? authService;
   final VoidCallback? onConfirmed;
 
@@ -99,10 +97,10 @@ class _EmailVerificationPendingScreenState
           ),
         );
       }
-    } on AuthException catch (error) {
+    } catch (error) {
       if (!silent && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(error.message)),
+          SnackBar(content: Text(authErrorMessage(error))),
         );
       }
     } finally {
@@ -116,7 +114,7 @@ class _EmailVerificationPendingScreenState
       context,
       (_) => LoginScreen(
         initialEmail: widget.email,
-        onboardingData: widget.onboardingData,
+        onboardingData: const OnboardingData(),
         authService: _authService,
       ),
     ));
@@ -144,10 +142,10 @@ class _EmailVerificationPendingScreenState
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Новое письмо отправлено на $email.')),
       );
-    } on AuthException catch (error) {
+    } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error.message)),
+        SnackBar(content: Text(authErrorMessage(error))),
       );
     } finally {
       if (mounted) setState(() => _isResending = false);

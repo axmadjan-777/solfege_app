@@ -15,6 +15,7 @@ class TheoryLevelScreen extends StatelessWidget {
     required this.catalog,
     required this.isMastered,
     this.needsReview,
+    this.started,
     required this.onOpen,
     this.onRepair,
     this.reviewAction,
@@ -23,6 +24,7 @@ class TheoryLevelScreen extends StatelessWidget {
   final CurriculumCatalog catalog;
   final bool Function(String competencyId) isMastered;
   final bool Function(String competencyId)? needsReview;
+  final bool Function(String)? started;
   final ValueChanged<Lesson> onOpen;
   final ValueChanged<Lesson>? onRepair;
   final Widget? Function(Lesson)? reviewAction;
@@ -32,6 +34,7 @@ class TheoryLevelScreen extends StatelessWidget {
         catalog: catalog,
         isMastered: isMastered,
         needsReview: needsReview,
+        alreadyStarted: started?.call(lesson.primaryCompetency) ?? false,
       );
 
   VoidCallback? _action(BuildContext context, Lesson lesson) {

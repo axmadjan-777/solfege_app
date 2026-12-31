@@ -10,14 +10,14 @@ class SheetMusicWidget extends StatefulWidget {
   const SheetMusicWidget({
     super.key,
     required this.notes,
-    required this.positions,
+    required this.showLabels,
     required this.activeIndex,
     required this.solvedCount,
     this.lineGap = 12,
   });
 
   final List<String> notes;
-  final List<int> positions;
+  final bool showLabels;
   final int activeIndex;
   final int solvedCount;
   final double lineGap;
@@ -59,7 +59,7 @@ class _SheetMusicWidgetState extends State<SheetMusicWidget>
         return CustomPaint(
           painter: _StaffPainter(
             notes: widget.notes,
-            positions: widget.positions,
+            showLabels: widget.showLabels,
             activeIndex: widget.activeIndex,
             solvedCount: widget.solvedCount,
             lineGap: widget.lineGap,
@@ -76,7 +76,7 @@ class _SheetMusicWidgetState extends State<SheetMusicWidget>
 class _StaffPainter extends CustomPainter {
   _StaffPainter({
     required this.notes,
-    required this.positions,
+    required this.showLabels,
     required this.activeIndex,
     required this.solvedCount,
     required this.lineGap,
@@ -85,7 +85,7 @@ class _StaffPainter extends CustomPainter {
   });
 
   final List<String> notes;
-  final List<int> positions;
+  final bool showLabels;
   final int activeIndex;
   final int solvedCount;
   final double lineGap;
@@ -107,13 +107,17 @@ class _StaffPainter extends CustomPainter {
         canvas, StaffPaintConfig(topPadding: _top, lineGap: lineGap));
     final count = notes.length;
     if (count == 0) return;
-    const start = 56.0;
+    const start = 74.0;
     final step = count == 1 ? 0.0 : (size.width - start - 24) / (count - 1);
     for (var i = 0; i < count; i++) {
-      final position = i < positions.length ? positions[i] : 0;
+      final position = writtenPosition(notes[i]);
       final y = staffNoteY(position, top: _top, lineGap: lineGap);
       final x = start + step * i;
-      _ledger(canvas, x, y, linePaint);
+      final config = StaffPaintConfig(topPadding: _top, lineGap: lineGap);
+      StaffPaintHelpers.drawLedgerLines(canvas, x, y, config);
+      final sign =
+          StaffPaintHelpers.accidentalFor(shortName(notes[i]).toLowerCase());
+      StaffPaintHelpers.drawNoteAccidental(canvas, Offset(x, y), sign);
       final passed = i < solvedCount;
       final active = i == activeIndex && i >= solvedCount;
       final color = passed
@@ -135,22 +139,15 @@ class _StaffPainter extends CustomPainter {
               ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6));
       }
       canvas.drawOval(head, Paint()..color = color);
+      final side = position < 0 ? 1 : -1;
       canvas.drawLine(
-        Offset(x + 7 * scale, y),
-        Offset(x + 7 * scale, y - 28),
+        Offset(x + side * 7 * scale, y),
+        Offset(x + side * 7 * scale, y - side * 28),
         Paint()
           ..color = color
           ..strokeWidth = 1.4,
       );
-      _label(canvas, notes[i], x, size.height - 4);
-    }
-  }
-
-  void _ledger(Canvas canvas, double x, double y, Paint paint) {
-    const topLine = _top;
-    final bottomLine = _top + 4 * lineGap;
-    if (y < topLine - 2 || y > bottomLine + 2) {
-      canvas.drawLine(Offset(x - 12, y), Offset(x + 12, y), paint);
+      if (showLabels) _label(canvas, notes[i], x, size.height - 4);
     }
   }
 
@@ -176,7 +173,7 @@ class _StaffPainter extends CustomPainter {
     return oldDelegate.pulse != pulse ||
         oldDelegate.activeIndex != activeIndex ||
         oldDelegate.solvedCount != solvedCount ||
-        oldDelegate.positions != positions ||
+        oldDelegate.showLabels != showLabels ||
         oldDelegate.lineGap != lineGap ||
         oldDelegate.lineColor != lineColor ||
         oldDelegate.notes != notes;

@@ -23,6 +23,7 @@ class StageListScreen extends StatefulWidget {
     required this.catalog,
     this.progress,
     this.clock,
+    this.targetStage,
   });
 
   final PracticeSet set;
@@ -30,6 +31,7 @@ class StageListScreen extends StatefulWidget {
   final CurriculumCatalog catalog;
   final ProgressStore? progress;
   final Clock? clock;
+  final int? targetStage;
 
   @override
   State<StageListScreen> createState() => _StageListScreenState();
@@ -74,7 +76,16 @@ class _StageListScreenState extends State<StageListScreen> {
               caption:
                   'В курсе: $released · Скоро: ${offers.length - released}',
             ),
-            if (current != null && passed.isEmpty && widget.progress != null)
+            if (widget.targetStage == 2 &&
+                widget.set.id == 'PR-03' &&
+                !passed.contains(1))
+              const Padding(
+                  padding: EdgeInsets.fromLTRB(24, 0, 24, 16),
+                  child: Text(
+                      'Чтобы тренировать терции, пройдите первый этап «Шире или уже».'))
+            else if (current != null &&
+                passed.isEmpty &&
+                widget.progress != null)
               const Padding(
                 padding: EdgeInsets.fromLTRB(24, 0, 24, 16),
                 child: Text('Повторение станет доступно после сдачи этапа.'),

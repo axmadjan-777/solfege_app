@@ -5,6 +5,8 @@ import 'package:solfege_app/features/note_trainer/audio/note_player.dart';
 import 'package:solfege_app/features/note_trainer/data/song_repository.dart';
 import 'package:solfege_app/features/note_trainer/models/song.dart';
 import 'package:solfege_app/features/note_trainer/screens/note_trainer_screen.dart';
+import 'package:solfege_app/features/note_trainer/widgets/virtual_piano_widget.dart';
+import 'package:solfege_app/features/note_trainer/widgets/sheet_music_widget.dart';
 
 class _Player implements NotePlayer {
   final played = <String>[];
@@ -53,8 +55,21 @@ void main() {
 
     await tap('piano-eye');
     expect(find.text('До\nC4'), findsNothing);
+    expect(find.text('До (C4)'), findsNothing);
+    expect(
+        tester
+            .widget<VirtualPianoWidget>(find.byType(VirtualPianoWidget))
+            .activeNote,
+        isNull);
+    expect(
+        tester
+            .widget<SheetMusicWidget>(find.byType(SheetMusicWidget))
+            .showLabels,
+        isFalse);
     await tap('piano-eye');
     expect(find.text('До\nC4'), findsOneWidget);
+    await tap('piano-key-C5');
+    expect(find.textContaining('До (C5), нужна До (C4)'), findsOneWidget);
     await tap('piano-key-Eb4');
     expect(find.textContaining('Попробуйте еще раз'), findsOneWidget);
     await tap('piano-key-C4');

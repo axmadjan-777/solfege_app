@@ -8,7 +8,10 @@ import 'review_notation.dart';
 
 /// Проверка урока не меняет зачёты этапов и не содержит объяснений из урока.
 Level0Plan lessonReviewPlan(Lesson lesson,
-    {required int count, required int seed, required bool coldReview}) {
+    {required int count,
+    required int seed,
+    required bool coldReview,
+    int guidedCount = 0}) {
   final random = Random(seed);
   final pool = switch (lesson.level) {
     0 => _soundItems(lesson),
@@ -39,8 +42,14 @@ Level0Plan lessonReviewPlan(Lesson lesson,
   final steps = <Level0Step>[];
   final positions = <int, int>{};
   for (final step in items) {
+    final kind = steps.length < guidedCount ? 'guided' : 'check';
     if (step.pulse != null) {
-      steps.add(step);
+      steps.add(Level0Step(
+          kind: kind,
+          body: step.body,
+          templateId: step.templateId,
+          pulse: step.pulse,
+          calibrate: step.calibrate));
       continue;
     }
     final order = List.generate(step.options.length, (i) => i)..shuffle(random);
@@ -50,7 +59,7 @@ Level0Plan lessonReviewPlan(Lesson lesson,
     order.remove(step.correctIndex);
     order.insert(target, step.correctIndex);
     steps.add(Level0Step(
-      kind: 'check',
+      kind: kind,
       templateId: 'T02',
       body: step.body,
       options: [for (final i in order) step.options[i]],
@@ -59,7 +68,9 @@ Level0Plan lessonReviewPlan(Lesson lesson,
           ? const []
           : [for (final i in order) step.keyMidi[i]],
       audio: step.audio,
-      feedbackCorrect: coldReview ? 'Ответ принят' : 'Верно!',
+      feedbackCorrect: coldReview
+          ? 'Ответ принят'
+          : 'Верно! ${step.options[step.correctIndex]}.',
       feedbackError: coldReview
           ? 'Ответ принят'
           : 'Верный ответ — ${step.options[step.correctIndex]}.',

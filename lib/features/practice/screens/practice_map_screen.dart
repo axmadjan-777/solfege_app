@@ -11,7 +11,6 @@ import '../audio/synthetic_practice_audio_player.dart';
 import '../progress/clock.dart';
 import '../progress/progress_store.dart';
 import '../progress/progress_rules.dart';
-import '../trainers/error_queue.dart';
 import '../trainers/stage_catalog.dart';
 import '../widgets/practice_visuals.dart';
 import 'practice_round_screen.dart';
@@ -164,8 +163,7 @@ class _MapBodyState extends State<_MapBody> {
                 key: Key('map-${entry.set.id}'),
                 set: entry.set,
                 catalog: catalog,
-                prerequisite: !entry.open &&
-                        (entry.set.id == 'PR-08' || entry.set.id == 'PR-09')
+                prerequisite: !entry.open && inPracticeRelease(entry.set)
                     ? firstPendingPracticeLesson(
                         set: entry.set,
                         catalog: catalog,
@@ -220,10 +218,8 @@ class _PracticeCard extends StatelessWidget {
     final early = set.id == 'PR-03';
     final review = set.id == 'PR-16';
     final soon = !inPracticeRelease(set);
-    final pending = review
-        ? ErrorQueue.openTags(progress?.book.attempts ?? const [])
-            .where((tag) => isReleasedTask(catalog, tag))
-            .length
+    final pending = review && progress != null
+        ? repairTopics(catalog, progress!.book).length
         : 0;
     final badge = soon
         ? 'Скоро'

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:solfege_app/app.dart';
@@ -18,6 +19,13 @@ import '../support/recording_player.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(() async {
+    for (final family in ['Onest', 'Manrope']) {
+      await (FontLoader(family)
+            ..addFont(rootBundle.load('assets/fonts/$family.ttf')))
+          .load();
+    }
+  });
 
   test('Wave takes loudness from the sound and resets on stop', () {
     addTearDown(WavePulse.stop);
@@ -111,7 +119,13 @@ void main() {
     Finder tab(int i) => find.byType(NavigationDestination).at(i);
     expect(find.byType(NavigationDestination), findsNWidgets(5));
     await tap(find.text('Поехали'));
-    await tap(tab(1));
+    final labels = ['Гаммы', 'Теория', 'Практика', 'ИИ', 'Профиль']
+        .map((l) => find.descendant(
+            of: find.byType(NavigationBar), matching: find.text(l)))
+        .toList();
+    final heights = labels.map((label) => tester.getTopLeft(label).dy).toSet();
+    expect(heights, hasLength(1));
+    await tap(labels[1]);
     await tap(find.text('Музыкальный тон и шум'));
     await tap(find.text('Дальше'));
     await tap(find.text('Слушать'));
@@ -131,7 +145,7 @@ void main() {
     await tester.enterText(input, 'Что такое аккорд?');
     await tap(tab(4));
     await tap(find.byTooltip('Редактировать профиль'));
-    expect(find.text('Сохранить'), findsOneWidget);
+    expect(find.text('Сохранить').hitTestable(), findsOneWidget);
     await tester.enterText(find.byType(TextField).first, 'Анна');
     await tap(tab(0));
     await tap(tab(3));

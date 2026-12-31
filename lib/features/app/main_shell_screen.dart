@@ -2,11 +2,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show ValueListenable;
 
 import '../../core/theme/app_colors.dart';
+import '../../core/supabase/supabase_client_provider.dart';
+import '../practice/progress/account_progress_store.dart';
 import '../ai/screens/ai_chat_screen.dart';
 import '../coach/coach_catalog.dart';
 import '../coach/coach_controller.dart';
 import '../coach/coach_layer.dart';
 import '../practice/audio/practice_audio_player.dart';
+import '../practice/audio/synthetic_practice_audio_player.dart';
+import '../practice/screens/stage_run_screen.dart';
+import '../practice/screens/stage_list_screen.dart';
+import '../practice/trainers/stage_catalog.dart';
 import '../practice/progress/attempt.dart';
 import '../practice/progress/practice_progress_binding.dart';
 import '../practice/progress/practice_book_sync.dart';
@@ -22,7 +28,10 @@ class MainShellScreen extends StatefulWidget {
       required this.userId,
       required this.sessionUserId,
       this.lessonPlayer,
+      this.onSignOut,
       this.progressLoader});
+
+  final VoidCallback? onSignOut;
 
   final String userId;
   final PracticeAudioPlayer? lessonPlayer;
@@ -39,7 +48,8 @@ class _MainShellScreenState extends State<MainShellScreen> {
   var _coachBound = false;
   var _tourRunning = false;
   CoachController? _coach;
-  late final Future<PracticeProgressBinding> _progress;
+  late Future<PracticeProgressBinding> _progress;
+  bool _recovering = false;
   PracticeProgressBinding? _binding;
   var _accountActive = true;
 
@@ -64,7 +74,29 @@ class _MainShellScreenState extends State<MainShellScreen> {
       throw PracticeAccountChanged();
     }
     _binding = binding;
+    if (_coach != null) _loadCoach(_coach!);
     return binding;
+  }
+
+  Future<void> _recover(DamagedProgress problem) async {
+    if (_recovering || !_isCurrent) return;
+    setState(() => _recovering = true);
+    try {
+      await recoverDamagedProgress(
+          userId: widget.userId,
+          damaged: problem,
+          isCurrent: () => _isCurrent,
+          remote: PracticeBookSync(SupabaseClientProvider.client));
+      if (_isCurrent) setState(() => _progress = _loadProgress());
+    } catch (_) {
+      if (mounted && _isCurrent) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text(
+                'Не удалось восстановить облачную копию. Повторите попытку позже.')));
+      }
+    } finally {
+      if (mounted) setState(() => _recovering = false);
+    }
   }
 
   void _onAccountChanged() {
@@ -93,7 +125,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
       if (mounted) setState(() => _index = tab);
     };
     coach.addListener(_onCoach);
-    _loadCoach(coach);
+    if (_binding != null) _loadCoach(coach);
   }
 
   Future<void> _loadCoach(CoachController coach) async {
@@ -108,12 +140,45 @@ class _MainShellScreenState extends State<MainShellScreen> {
     if (mounted) coach.arm();
   }
 
+  Future<void> _practiceThirds(PracticeProgressBinding binding) async {
+    if (!_isCurrent) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    final set = binding.catalog.practiceSet('PR-03');
+    final store = binding.progress;
+    final passed = store.book.passedStages[set.id]?.toSet() ?? <int>{};
+    final open = stageOffers(set, passed)
+        .any((o) => o.stage == 2 && o.access == StageAccess.open);
+    final player = SyntheticPracticeAudioPlayer();
+    try {
+      await Navigator.of(context).push(MaterialPageRoute<void>(
+          builder: (_) => open
+              ? StageRunScreen(
+                  set: set,
+                  stage: 2,
+                  player: player,
+                  catalog: binding.catalog,
+                  clock: binding.clock,
+                  progress: store,
+                  seed: stageSessionSeed(set.id, 2, store.book.attempts.length))
+              : StageListScreen(
+                  set: set,
+                  player: player,
+                  catalog: binding.catalog,
+                  clock: binding.clock,
+                  progress: store,
+                  targetStage: 2)));
+    } finally {
+      await player.dispose();
+    }
+  }
+
   void _onCoach() {
     final coach = _coach;
     if (coach == null) return;
     if (coach.visible) _tourRunning = true;
     if (_tourRunning && coach.done && mounted) {
       _tourRunning = false;
+      if (coach.skipped) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Маршрут пройден. Сначала теория, затем практика.'),
@@ -141,9 +206,37 @@ class _MainShellScreenState extends State<MainShellScreen> {
           return const Scaffold(
               body: Center(child: CircularProgressIndicator()));
         }
-        if (snapshot.hasError) {
-          return const Scaffold(
-              body: Center(child: Text('Не удалось загрузить прогресс')));
+        if (snapshot.connectionState == ConnectionState.done &&
+            snapshot.hasError) {
+          final problem = snapshot.error;
+          return Scaffold(
+              body: SafeArea(
+                  child: Center(
+                      child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              const Text('Не удалось загрузить прогресс'),
+              if (problem is DamagedProgress) ...[
+                const SizedBox(height: 12),
+                const Text(
+                    'Данные на устройстве повреждены. При восстановлении мы сохраним исходную запись отдельно и загрузим вашу книгу из облака.',
+                    textAlign: TextAlign.center),
+                const SizedBox(height: 12),
+                FilledButton(
+                    onPressed: _recovering ? null : () => _recover(problem),
+                    child: const Text('Восстановить из облака')),
+              ],
+              TextButton(
+                  onPressed: _recovering
+                      ? null
+                      : () => setState(() => _progress = _loadProgress()),
+                  child: const Text('Повторить')),
+              if (widget.onSignOut != null)
+                TextButton(
+                    onPressed: widget.onSignOut,
+                    child: const Text('Выйти из аккаунта')),
+            ]),
+          ))));
         }
         if (!snapshot.hasData) {
           return const Scaffold(
@@ -178,7 +271,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
                 ),
                 _ShellTab(
                   label: 'Практика',
-                  icon: Icons.graphic_eq_rounded,
+                  icon: Icons.music_note_rounded,
                   screen: PracticeMapScreen(
                       catalog: binding.catalog,
                       isMastered: isMastered,
@@ -189,12 +282,14 @@ class _MainShellScreenState extends State<MainShellScreen> {
                     label: 'ИИ',
                     icon: Icons.auto_awesome_outlined,
                     screen: AiChatScreen(
-                        onPractice: () => setState(() => _index = 2))),
-                const _ShellTab(
+                        onPractice: () => _practiceThirds(binding))),
+                _ShellTab(
                   label: 'Профиль',
                   icon: Icons.person_outline_rounded,
                   coachId: 'nav-profile',
-                  screen: ProfileScreen(),
+                  screen: ProfileScreen(
+                      backup: AccountProgressNotice(
+                          store: binding.progress, backupOnly: true)),
                 ),
               ];
               return _Shell(
@@ -202,6 +297,9 @@ class _MainShellScreenState extends State<MainShellScreen> {
                 tabs: tabs,
                 progressNotice: AccountProgressNotice(store: binding.progress),
                 onSelected: (value) {
+                  final coach = CoachScope.maybeOf(context);
+                  if (coach?.inLesson == true && value != 1) coach?.skip();
+                  FocusManager.instance.primaryFocus?.unfocus();
                   setState(() => _index = value);
                   final action = coachActionForTab(value);
                   if (action != null) CoachScope.maybeOf(context)?.note(action);
@@ -229,7 +327,10 @@ class _Shell extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       body: Column(children: [
-        progressNotice,
+        ConstrainedBox(
+            constraints: BoxConstraints(
+                maxHeight: MediaQuery.sizeOf(context).height * .32),
+            child: SingleChildScrollView(child: progressNotice)),
         Expanded(
             child: IndexedStack(
           index: index,
@@ -247,37 +348,37 @@ class _Shell extends StatelessWidget {
           ],
         ))
       ]),
-      bottomNavigationBar: SafeArea(
-          top: false,
-          minimum: const EdgeInsets.only(bottom: 12),
-          child: Container(
-            margin: const EdgeInsets.fromLTRB(14, 4, 14, 0),
-            decoration: BoxDecoration(
-              color: AppColors.surface,
-              borderRadius: BorderRadius.circular(32),
-              border: Border.all(color: AppColors.border),
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(32),
-              child: NavigationBar(
-                height: 70,
-                surfaceTintColor: Colors.transparent,
-                backgroundColor: AppColors.surface,
-                indicatorColor: Colors.transparent,
-                selectedIndex: index,
-                onDestinationSelected: onSelected,
-                destinations: tabs
-                    .map(
-                      (tab) => NavigationDestination(
-                        icon: _navIcon(tab, selected: false),
-                        selectedIcon: _navIcon(tab, selected: true),
-                        label: tab.label,
-                      ),
-                    )
-                    .toList(),
-              ),
-            ),
-          )),
+      bottomNavigationBar: MediaQuery.viewInsetsOf(context).bottom > 0
+          ? null
+          : SafeArea(
+              top: false,
+              minimum: const EdgeInsets.only(bottom: 12),
+              child: Container(
+                margin: const EdgeInsets.fromLTRB(9, 4, 9, 0),
+                padding: const EdgeInsets.symmetric(horizontal: 5),
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  borderRadius: BorderRadius.circular(23),
+                  border: Border.all(color: AppColors.border),
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(23),
+                  child: MediaQuery.withClampedTextScaling(
+                      maxScaleFactor:
+                          ((MediaQuery.sizeOf(context).width - 30) / 278)
+                              .clamp(1.0, 1.3),
+                      child: NavigationBar(
+                        height: 72,
+                        labelPadding: const EdgeInsets.only(top: 4),
+                        surfaceTintColor: Colors.transparent,
+                        backgroundColor: AppColors.surface,
+                        selectedIndex: index,
+                        onDestinationSelected: onSelected,
+                        destinations:
+                            tabs.map((tab) => tab.destination()).toList(),
+                      )),
+                ),
+              )),
     );
   }
 }
@@ -294,18 +395,13 @@ class _ShellTab {
   final IconData icon;
   final Widget screen;
   final String? coachId;
-}
 
-Widget _navIcon(_ShellTab tab, {required bool selected}) {
-  final icon = Icon(tab.icon,
-      color: selected ? AppColors.primary : AppColors.textMuted,
-      shadows: selected
-          ? const [Shadow(color: Color(0x998D76FA), blurRadius: 10)]
-          : null);
-  final id = tab.coachId;
-  if (id == null) return icon;
-  return CoachTarget(
-    id: id,
-    child: Padding(padding: const EdgeInsets.all(8), child: icon),
-  );
+  Widget destination() {
+    final item = NavigationDestination(
+      icon: Icon(icon, color: AppColors.textMuted),
+      selectedIcon: Icon(icon, color: AppColors.textOnAccent),
+      label: label,
+    );
+    return coachId == null ? item : CoachTarget(id: coachId!, child: item);
+  }
 }

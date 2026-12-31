@@ -7,11 +7,12 @@ import '../audio/practice_audio_player.dart';
 import '../progress/clock.dart';
 import '../progress/error_return.dart';
 import '../progress/practice_attempt.dart';
-import '../../theory/level0/level0_plan.dart';
 import '../../theory/level0/level0_player.dart';
 import '../progress/progress_rules.dart';
 import '../progress/progress_store.dart';
-import '../trainers/error_queue.dart';
+import '../trainers/mix_exercises.dart';
+import 'stage_run_screen.dart';
+import '../../theory/level0/lesson_review.dart';
 import '../trainers/note_reading.dart';
 import '../trainers/daily_mix.dart';
 import '../trainers/harmony_and_melody.dart';
@@ -55,6 +56,10 @@ Widget practiceSetScreen({
     onAnswered?.call(correct);
   }
 
+  final time = clock ?? const SystemClock();
+  final seed = time.now().millisecondsSinceEpoch;
+  final mix = MixExercises(seed);
+  var lessonIndex = 0;
   return switch (setId) {
     'PR-01' => DegreeStageScreen(
         tonicMidi: 60, noteMidi: 60, player: player, onAnswered: record),
@@ -91,7 +96,7 @@ Widget practiceSetScreen({
     'PR-14' => SingFollowup(onAnswered: record),
     'PR-15' => DailyMixScreen(
         plan: _mixPlan(catalog, progress, clock),
-        clock: clock,
+        clock: time,
         sessionLimit: dailyMixLimit(catalog.config.raw),
         dueNow: _dueNow(catalog, progress, clock),
         successDays: errorReturnSuccessDays(catalog.config.raw),
@@ -109,7 +114,8 @@ Widget practiceSetScreen({
           final lesson = catalog.findLesson(item.id);
           if (lesson != null) {
             return Level0Player(
-              plan: Level0Plan.fromLesson(lesson),
+              plan: lessonReviewPlan(lesson,
+                  count: 1, seed: seed + lessonIndex++, coldReview: false),
               player: player,
               onFinished: (result) {
                 final store = progress;
@@ -125,13 +131,18 @@ Widget practiceSetScreen({
               },
             );
           }
-          return practiceSetScreen(
-            setId: item.id,
-            player: player,
+          final set = catalog.practiceSet(item.id);
+          final exercise = mix.next(set, progress?.book);
+          return StageRunScreen(
+            set: set,
+            stage: exercise.plan.stage,
             catalog: catalog,
+            clock: time,
+            seed: seed,
+            player: player,
             progress: progress,
-            onAnswered: onAnswered,
-            tonality: tonality,
+            mixExercise: exercise,
+            onMixAnswer: onAnswered,
           );
         },
       ),
@@ -185,7 +196,7 @@ DailyMixPlan _mixPlan(
     competencies: progress.book.competencies,
     waiting: progress.book.returns,
     now: now,
-    openTags: ErrorQueue.openTags(progress.book.attempts),
+    openTags: repairTopics(catalog, progress.book),
     lessons: _lessonRefs(catalog),
   );
   final base = buildDailyMix(seed: now.month * 31 + now.day, pool: pool);

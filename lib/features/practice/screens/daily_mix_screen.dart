@@ -37,6 +37,7 @@ class DailyMixScreen extends StatefulWidget {
 }
 
 class _DailyMixScreenState extends State<DailyMixScreen> {
+  Widget? _activeTask;
   var _started = false;
   var _index = 0;
   var _answered = false;
@@ -107,11 +108,12 @@ class _DailyMixScreenState extends State<DailyMixScreen> {
     final item = _items[_index];
     final last = _index + 1 >= _items.length;
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Expanded(
             child: KeyedSubtree(
           key: ValueKey('mix-${item.id}-$_index-$_replay'),
-          child: widget.taskBuilder!(item, _accept),
+          child: _activeTask ??= widget.taskBuilder!(item, _accept),
         )),
         if (_returnItem || _answered)
           ConstrainedBox(
@@ -134,6 +136,7 @@ class _DailyMixScreenState extends State<DailyMixScreen> {
                               onPressed: () => setState(() {
                                 _answered = false;
                                 _lastCorrect = null;
+                                _activeTask = null;
                                 _replay += 1;
                               }),
                               child: const Text('Повторить'),
@@ -148,6 +151,7 @@ class _DailyMixScreenState extends State<DailyMixScreen> {
                                   _index = _items.length;
                                   return;
                                 }
+                                _activeTask = null;
                                 _index += 1;
                                 _answered = false;
                                 _lastCorrect = null;
@@ -164,6 +168,8 @@ class _DailyMixScreenState extends State<DailyMixScreen> {
       ],
     );
   }
+
+  String _name(String tag) => widget.titleOf?.call(tag) ?? tag;
 
   List<String> get _dueTitles => duePreviewTitles(widget.plan, widget.titleOf);
 
@@ -197,20 +203,20 @@ class _DailyMixScreenState extends State<DailyMixScreen> {
                   children: [
                     if (_finished) ...[
                       if (_stoppedForTime) const Text('Время вышло'),
-                      Text('Итог: верно $_correct из $_completed',
-                          textAlign: TextAlign.center,
-                          style: Theme.of(context).textTheme.titleLarge),
-                      for (final tag in _tomorrow) Text('Завтра: $tag'),
+                      for (final tag in _tomorrow)
+                        Text('Завтра: ${_name(tag)}'),
                       for (final tag in _later)
-                        Text('${returnGapLabel(widget.successDays)}: $tag'),
+                        Text(
+                            '${returnGapLabel(widget.successDays)}: ${_name(tag)}'),
                       const SizedBox(height: 18),
                     ],
                     if (plan.items.isEmpty)
-                      const Text('Пока нет должных заданий.',
+                      const Text('Заданий для повторения пока нет.',
                           textAlign: TextAlign.center),
-                    Text('Заданий: ${plan.items.length}',
-                        textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.headlineSmall),
+                    if (!_finished)
+                      Text('Заданий: ${plan.items.length}',
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context).textTheme.headlineSmall),
                     if (canStart) ...[
                       const SizedBox(height: 18),
                       FilledButton(
@@ -221,50 +227,53 @@ class _DailyMixScreenState extends State<DailyMixScreen> {
                           child: const Text('Начать')),
                     ],
                     const SizedBox(height: 24),
-                    for (final group in [
-                      (
-                        Icons.history_rounded,
-                        'Должное: ${plan.countOf(MixBucket.due)}',
-                        [
-                          if (canStart && _dueTitles.isNotEmpty) ...[
-                            'Сначала: ${_dueTitles.first}',
-                            for (final title in _dueTitles.skip(1))
-                              'Ещё: $title'
+                    if (!_finished)
+                      for (final group in [
+                        (
+                          Icons.history_rounded,
+                          'Пора повторить: ${plan.countOf(MixBucket.due)}',
+                          [
+                            if (canStart && _dueTitles.isNotEmpty) ...[
+                              'Сначала: ${_dueTitles.first}',
+                              for (final title in _dueTitles.skip(1))
+                                'Ещё: $title'
+                            ]
                           ]
-                        ]
-                      ),
-                      (
-                        Icons.schedule_rounded,
-                        'Недавнее: ${plan.countOf(MixBucket.recent)}',
-                        [
-                          if (canStart)
-                            for (final title in _recentTitles) 'Недавно: $title'
-                        ]
-                      ),
-                      (
-                        Icons.wb_sunny_outlined,
-                        'Лёгкое: ${plan.countOf(MixBucket.easy)}',
-                        [
-                          if (canStart)
-                            for (final title in _easyTitles) 'Легко: $title'
-                        ]
-                      ),
-                    ])
-                      Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: Card(
-                              child: ListTile(
-                            leading: PracticeIcon(group.$1),
-                            title: Text(group.$2),
-                            subtitle: group.$3.isEmpty
-                                ? null
-                                : Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                        for (final line in group.$3) Text(line)
-                                      ]),
-                          ))),
+                        ),
+                        (
+                          Icons.schedule_rounded,
+                          'Недавнее: ${plan.countOf(MixBucket.recent)}',
+                          [
+                            if (canStart)
+                              for (final title in _recentTitles)
+                                'Недавно: $title'
+                          ]
+                        ),
+                        (
+                          Icons.wb_sunny_outlined,
+                          'Лёгкое: ${plan.countOf(MixBucket.easy)}',
+                          [
+                            if (canStart)
+                              for (final title in _easyTitles) 'Легко: $title'
+                          ]
+                        ),
+                      ])
+                        Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: Card(
+                                child: ListTile(
+                              leading: PracticeIcon(group.$1),
+                              title: Text(group.$2),
+                              subtitle: group.$3.isEmpty
+                                  ? null
+                                  : Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                          for (final line in group.$3)
+                                            Text(line)
+                                        ]),
+                            ))),
                   ])),
         ],
       ),

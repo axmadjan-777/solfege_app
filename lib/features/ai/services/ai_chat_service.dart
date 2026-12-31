@@ -22,6 +22,25 @@ class GeminiAiChatService implements AiChatService {
 
   static const _maxHistoryMessages = 12;
 
+  /// The API limits UTF-16 code units. Keep full text in storage and never
+  /// leave half of a surrogate pair at the end of the context.
+  static List<Map<String, String>> requestHistory(
+      List<AiChatMessage> messages) {
+    final start = messages.length > _maxHistoryMessages
+        ? messages.length - _maxHistoryMessages
+        : 0;
+    return messages.skip(start).map((message) {
+      final json = message.toJson();
+      final text = message.text.trim();
+      if (text.length > 4000) {
+        final last = text.codeUnitAt(3999);
+        json['text'] =
+            text.substring(0, last >= 0xd800 && last <= 0xdbff ? 3999 : 4000);
+      }
+      return json;
+    }).toList();
+  }
+
   final SupabaseClient _client;
 
   @override
@@ -33,16 +52,12 @@ class GeminiAiChatService implements AiChatService {
       );
     }
 
-    final history = messages.length <= _maxHistoryMessages
-        ? messages
-        : messages.sublist(messages.length - _maxHistoryMessages);
-
     try {
       final response = await _client.functions.invoke(
         'gemini-chat',
         headers: {'Authorization': 'Bearer $accessToken'},
         body: {
-          'messages': history.map((message) => message.toJson()).toList(),
+          'messages': requestHistory(messages),
         },
       );
       final data = response.data;
@@ -55,16 +70,7 @@ class GeminiAiChatService implements AiChatService {
       }
       return answer.trim();
     } on FunctionException catch (error) {
-      final details = error.details;
-      final serverMessage =
-          details is Map ? details['error']?.toString().trim() : null;
       if (error.status == 401) {
-        final text = serverMessage ?? '';
-        if (text.contains('Secret API key') || text.contains('Invalid API key')) {
-          throw const AiChatException(
-            'В клиент попал секретный ключ. В браузере он отвечает 401. Нужен publishable key.',
-          );
-        }
         throw const AiChatException(
           'Сессия истекла. Войдите в аккаунт снова.',
         );
@@ -74,10 +80,8 @@ class GeminiAiChatService implements AiChatService {
           'Достигнут лимит Gemini. Попробуйте немного позже.',
         );
       }
-      throw AiChatException(
-        serverMessage?.isNotEmpty == true
-            ? serverMessage!
-            : 'Не удалось получить ответ Gemini.',
+      throw const AiChatException(
+        'Не удалось получить ответ. Повторите попытку позже.',
       );
     }
   }

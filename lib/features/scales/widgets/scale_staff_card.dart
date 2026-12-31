@@ -20,7 +20,7 @@ class ScaleStaffCard extends StatelessWidget {
     final displayNoteNames = [...scale.notes, scale.notes.first];
     final displayDegrees = [...Scale.degrees, 'I'];
 
-    const config = StaffPaintConfig();
+    const config = StaffPaintConfig(topPadding: 44);
     final keyCount = KeySignatureLookup.forScale(scale).signCount;
     final staffHeight = TrebleStaffLayout.minStaffHeight(
           midiNotes: displayMidi,
@@ -61,9 +61,9 @@ class ScaleStaffCard extends StatelessWidget {
               style: Theme.of(context).textTheme.bodyMedium,
             ),
             const SizedBox(height: 12),
-            SizedBox(
+            _StaffLine(
               height: staffHeight,
-              width: double.infinity,
+              minimumWidth: config.leftInset(keyCount) + 8 * 29 + 16,
               child: CustomPaint(
                 painter: _ScaleWithResolutionsPainter(
                   scale: scale,
@@ -123,7 +123,7 @@ class _TriadStaffSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final inversions = ScaleHarmony.triadInversions(scale, rootIndex);
-    const config = StaffPaintConfig(topPadding: 20, lineGap: 8);
+    const config = StaffPaintConfig(topPadding: 53, lineGap: 8);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -150,9 +150,12 @@ class _TriadStaffSection extends StatelessWidget {
                       ),
                 ),
                 const SizedBox(height: 4),
-                SizedBox(
-                  height: height,
-                  width: double.infinity,
+                _StaffLine(
+                  height: height + 12,
+                  minimumWidth: config.leftInset(
+                          KeySignatureLookup.forScale(scale).signCount) +
+                      3 * 43 +
+                      16,
                   child: CustomPaint(
                     painter: _TriadStaffPainter(
                       scale: scale,
@@ -223,7 +226,7 @@ class _ScaleWithResolutionsPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final leftInset = config.leftInset(keySignCount);
-    StaffPaintHelpers.drawStaffLines(canvas, size, config, leftInset);
+    StaffPaintHelpers.drawStaffLines(canvas, size, config, 0);
     StaffPaintHelpers.drawTrebleClef(canvas, config);
     StaffPaintHelpers.drawKeySignature(canvas, scale, config);
 
@@ -242,13 +245,16 @@ class _ScaleWithResolutionsPainter extends CustomPainter {
       );
       centers.add(Offset(x, y));
 
+      StaffPaintHelpers.drawNoteAccidental(canvas, Offset(x, y),
+          StaffPaintHelpers.accidentalFor(noteNames[i], scale: scale));
       StaffPaintHelpers.drawLedgerLines(canvas, x, y, config);
       StaffPaintHelpers.drawNoteHead(
         canvas,
         Offset(x, y),
         filled: !_stableIndices.contains(i),
       );
-      StaffPaintHelpers.drawDegreeLabel(canvas, Offset(x, y), degrees[i]);
+      StaffPaintHelpers.drawDegreeLabel(
+          canvas, Offset(x, size.height - 9), degrees[i]);
     }
 
     for (final resolution in resolutions) {
@@ -289,7 +295,7 @@ class _TriadStaffPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final keyCount = KeySignatureLookup.forScale(scale).signCount;
     final leftInset = config.leftInset(keyCount);
-    StaffPaintHelpers.drawStaffLines(canvas, size, config, leftInset);
+    StaffPaintHelpers.drawStaffLines(canvas, size, config, 0);
     StaffPaintHelpers.drawTrebleClef(canvas, config);
     StaffPaintHelpers.drawKeySignature(canvas, scale, config);
 
@@ -305,22 +311,25 @@ class _TriadStaffPainter extends CustomPainter {
         topPadding: config.topPadding,
         lineGap: config.lineGap,
       );
+      StaffPaintHelpers.drawNoteAccidental(canvas, Offset(x, y),
+          StaffPaintHelpers.accidentalFor(labels[i], scale: scale));
       StaffPaintHelpers.drawLedgerLines(canvas, x, y, config);
       StaffPaintHelpers.drawNoteHead(canvas, Offset(x, y), filled: false);
 
       final label = TextPainter(
         text: TextSpan(
-          text: labels[i],
+          text: SolfegeNotes.display(labels[i]),
           style: const TextStyle(
               fontFamily: 'Onest',
               fontFamilyFallback: ['NotoMusic'],
               height: 1.16,
-              fontSize: 8,
+              fontSize: 11,
               color: AppColors.textMuted),
         ),
         textDirection: TextDirection.ltr,
       )..layout();
-      label.paint(canvas, Offset(x - label.width / 2, y + 7));
+      label.paint(canvas, Offset(x - label.width / 2, size.height - 20));
+      label.dispose();
     }
   }
 
@@ -345,30 +354,44 @@ class ScalePlaybackStaff extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    const config = StaffPaintConfig(lineGap: 13, topPadding: 36);
+    final left = config.leftInset(KeySignatureLookup.forScale(scale).signCount);
+    final names = descending && scale.descendingNotes != null
+        ? scale.descendingNotes!
+        : scale.notes;
     return Semantics(
-      label: 'Ноты: ${scale.notes.join(', ')}',
-      child: SizedBox(
-        height: 141,
-        child: CustomPaint(
-          painter: _PlaybackStaffPainter(scale, activeIndex, descending),
-        ),
-      ),
+      label: 'Ноты: ${names.join(', ')}',
+      child: LayoutBuilder(builder: (context, box) {
+        final perLine = box.maxWidth - left - 8 >= 8 * 28 ? 8 : 4;
+        return Column(children: [
+          for (int offset = 0; offset < 8; offset += perLine)
+            SizedBox(
+                width: box.maxWidth,
+                height: 141,
+                child: CustomPaint(
+                    painter: _PlaybackStaffPainter(scale, activeIndex,
+                        descending, offset, perLine, config))),
+        ]);
+      }),
     );
   }
 }
 
 class _PlaybackStaffPainter extends CustomPainter {
-  _PlaybackStaffPainter(this.scale, this.activeIndex, this.descending);
+  _PlaybackStaffPainter(this.scale, this.activeIndex, this.descending,
+      this.offset, this.count, this.config);
+  final int offset;
+  final int count;
+  final StaffPaintConfig config;
   final Scale scale;
   final int? activeIndex;
   final bool descending;
 
   @override
   void paint(Canvas canvas, Size size) {
-    const config = StaffPaintConfig(lineGap: 13, topPadding: 33);
     final keyCount = KeySignatureLookup.forScale(scale).signCount;
     final left = config.leftInset(keyCount);
-    final step = (size.width - left - 4) / 8;
+    final step = (size.width - left - 8) / count;
     final midis = descending && scale.descendingMidiNotes != null
         ? [...scale.descendingMidiNotes!.reversed, scale.midiNotes.first + 12]
         : [...scale.midiNotes, scale.midiNotes.first + 12];
@@ -378,8 +401,9 @@ class _PlaybackStaffPainter extends CustomPainter {
     StaffPaintHelpers.drawStaffLines(canvas, size, config, 0);
     StaffPaintHelpers.drawTrebleClef(canvas, config);
     StaffPaintHelpers.drawKeySignature(canvas, scale, config);
-    for (final (i, midi) in midis.indexed) {
-      final x = left + (i + .5) * step;
+    for (var i = offset; i < offset + count; i++) {
+      final midi = midis[i];
+      final x = left + (i - offset + .5) * step;
       final y = TrebleStaffLayout.yForWrittenNote(
         midi,
         names[i],
@@ -391,6 +415,8 @@ class _PlaybackStaffPainter extends CustomPainter {
       final paint = Paint()
         ..color = color
         ..strokeWidth = 1.7;
+      StaffPaintHelpers.drawNoteAccidental(canvas, Offset(x, y),
+          StaffPaintHelpers.accidentalFor(names[i], scale: scale));
       StaffPaintHelpers.drawLedgerLines(canvas, x, y, config);
       if (active) {
         canvas.drawCircle(
@@ -426,6 +452,7 @@ class _PlaybackStaffPainter extends CustomPainter {
       canvas.translate(x, size.height - 21);
       canvas.scale(factor);
       name.paint(canvas, Offset(-name.width / 2, 0));
+      name.dispose();
       canvas.restore();
     }
   }
@@ -434,5 +461,24 @@ class _PlaybackStaffPainter extends CustomPainter {
   bool shouldRepaint(_PlaybackStaffPainter oldDelegate) =>
       oldDelegate.scale != scale ||
       oldDelegate.activeIndex != activeIndex ||
-      oldDelegate.descending != descending;
+      oldDelegate.descending != descending ||
+      oldDelegate.offset != offset ||
+      oldDelegate.count != count;
+}
+
+/// Keep clefs, key signatures and notes on the same five lines. Diagrams
+/// with resolution arcs need continuous lines even on a very narrow phone.
+class _StaffLine extends StatelessWidget {
+  const _StaffLine(
+      {required this.minimumWidth, required this.height, required this.child});
+  final double minimumWidth;
+  final double height;
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
+        final width = box.maxWidth < minimumWidth ? minimumWidth : box.maxWidth;
+        return SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: SizedBox(width: width, height: height, child: child));
+      });
 }

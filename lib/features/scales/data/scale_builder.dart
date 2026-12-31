@@ -198,7 +198,8 @@ class ScaleBuilder {
     required int signCount,
     required List<String> signLabels,
   }) {
-    final title = '$majorTonicName мажор / $minorTonicName минор';
+    final title =
+        '${SolfegeNotes.display(majorTonicName)} мажор / ${SolfegeNotes.display(minorTonicName)} минор';
 
     return KeySignatureGroup(
       id: id,
@@ -287,7 +288,8 @@ class ScaleBuilder {
       ];
     }
 
-    final name = '$tonicName ${mode.fullLabelRu}';
+    final name =
+        '${SolfegeNotes.display(tonicName)} ${mode.fullLabelRu.toLowerCase()}';
 
     return Scale(
       id: id,
@@ -297,7 +299,7 @@ class ScaleBuilder {
       notes: notes,
       midiNotes: midiNotes,
       description: _description(
-        tonicName: tonicName,
+        tonicName: SolfegeNotes.display(tonicName),
         mode: mode,
         isMajor: isMajor,
       ),

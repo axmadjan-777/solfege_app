@@ -17,6 +17,7 @@ import '../progress/progress_store.dart';
 import '../progress/stage_progress.dart';
 import '../trainers/degree_dictation.dart';
 import '../trainers/interval_ear.dart';
+import '../trainers/mix_exercises.dart';
 import '../trainers/stage_catalog.dart';
 import '../widgets/sound_replay_button.dart';
 
@@ -32,7 +33,12 @@ class StageRunScreen extends StatefulWidget {
     required this.seed,
     this.progress,
     this.reviewCompetencyId,
-  });
+    this.mixExercise,
+    this.onMixAnswer,
+  })  : assert((mixExercise == null) == (onMixAnswer == null)),
+        assert(mixExercise == null || reviewCompetencyId == null);
+  final MixExercise? mixExercise;
+  final ValueChanged<bool>? onMixAnswer;
 
   final PracticeSet set;
   final int stage;
@@ -76,7 +82,7 @@ class _StageRunScreenState extends State<StageRunScreen> {
   final _answers = <String>[];
   final _outcomes = <bool>[];
 
-  StageTask get _task => _plan.tasks[_index];
+  StageTask get _task => widget.mixExercise?.task ?? _plan.tasks[_index];
 
   @override
   void initState() {
@@ -88,13 +94,27 @@ class _StageRunScreenState extends State<StageRunScreen> {
         '${widget.set.id}/${widget.stage}/${_started.microsecondsSinceEpoch}/$_seed';
     _createPlan();
     if (_blockedReason == null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _play());
+      WidgetsBinding.instance.addPostFrameCallback((_) => _beginQuestion());
     }
+  }
+
+  bool get _speed => widget.set.id == 'PR-08' && widget.stage == 3;
+  bool _ready = false;
+
+  void _beginQuestion() {
+    if (!mounted) return;
+    _started = widget.clock.now();
+    _ready = true;
+    _play();
   }
 
   void _createPlan() {
     _blockedReason = stageUnavailableReason(widget.set.id, widget.stage);
     if (_blockedReason != null) return;
+    if (widget.mixExercise case final exercise?) {
+      _plan = exercise.plan;
+      return;
+    }
     final reviewId = widget.reviewCompetencyId;
     if (reviewId != null) {
       final store = widget.progress;
@@ -166,12 +186,12 @@ class _StageRunScreenState extends State<StageRunScreen> {
   }
 
   void _grade(String value, {String? feedback}) {
-    if (_correctAnswer != null || _finished || _soundError) return;
+    if (!_ready || _correctAnswer != null || _finished || _soundError) return;
     _deadline?.cancel();
     _playback++;
     final elapsed = widget.clock.now().difference(_started).inMilliseconds;
     final responseMs = elapsed < 0 ? 0 : elapsed;
-    _responseMs.add(elapsed);
+    _responseMs.add(responseMs);
     final ok = value == _task.answer;
     _answers.add(_task.input == StageInput.tap ? feedback ?? value : value);
     _outcomes.add(ok);
@@ -199,10 +219,11 @@ class _StageRunScreenState extends State<StageRunScreen> {
     }
     setState(() {
       _correctAnswer = ok;
-      _detail = feedback ?? (ok ? _plan.correctFeedback : _plan.errorFeedback);
+      _detail = feedback ?? (ok ? null : 'Правильный ответ — ${_task.answer}.');
       _wrongBar =
           ok || !_task.namesBars ? null : wrongBarOf(value, _task.answer);
     });
+    widget.onMixAnswer?.call(ok);
   }
 
   void _compare(StageTask task, String chosen) {
@@ -301,7 +322,8 @@ class _StageRunScreenState extends State<StageRunScreen> {
       _replays = _budget;
       _started = widget.clock.now();
     });
-    _play();
+    _ready = false;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _beginQuestion());
   }
 
   void _retry() {
@@ -325,7 +347,8 @@ class _StageRunScreenState extends State<StageRunScreen> {
       _replays = _budget;
       _started = widget.clock.now();
     });
-    _play();
+    _ready = false;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _beginQuestion());
   }
 
   @override
@@ -349,7 +372,7 @@ class _StageRunScreenState extends State<StageRunScreen> {
             overflow: TextOverflow.ellipsis,
             style: theme.titleMedium),
         actions: [
-          if (!_finished)
+          if (!_finished && widget.mixExercise == null)
             Padding(
               padding: const EdgeInsets.only(left: 10, right: 18),
               child: Text('${_index + 1} / $n',
@@ -364,7 +387,7 @@ class _StageRunScreenState extends State<StageRunScreen> {
             key: ValueKey((_seed, _index, _finished, _correctAnswer)),
             padding: const EdgeInsets.symmetric(vertical: 16),
             children: [
-              if (!_finished)
+              if (!_finished && widget.mixExercise == null)
                 Padding(
                     padding: practiceInset,
                     child: LinearProgressIndicator(
@@ -501,12 +524,14 @@ class _StageRunScreenState extends State<StageRunScreen> {
                   Text(_detail!, textAlign: TextAlign.center),
                 if (_wrongBar != null)
                   Text('Неверный такт $_wrongBar', textAlign: TextAlign.center),
-                const SizedBox(height: 40),
-                FilledButton(
-                  onPressed: _advance,
-                  child: Text(
-                      _index + 1 == _plan.tasks.length ? 'Итог' : 'Дальше'),
-                ),
+                if (widget.mixExercise == null) ...[
+                  const SizedBox(height: 40),
+                  FilledButton(
+                    onPressed: _advance,
+                    child: Text(
+                        _index + 1 == _plan.tasks.length ? 'Итог' : 'Дальше'),
+                  )
+                ],
               ],
             )),
       ],
@@ -529,7 +554,9 @@ class _StageRunScreenState extends State<StageRunScreen> {
       );
     }
     final task = _task;
-    final compact = MediaQuery.sizeOf(context).height < 700;
+    final height = MediaQuery.sizeOf(context).height;
+    final compact = height < 700;
+    final short = height < 470;
     final tapping = task.input == StageInput.tap;
     final reading = widget.set.id == 'PR-08' &&
         task.showNotation &&
@@ -549,27 +576,39 @@ class _StageRunScreenState extends State<StageRunScreen> {
     };
     return Column(
       children: [
-        SizedBox(height: compact ? 22 : 44),
-        Padding(
-            padding: practiceInset,
-            child: Text(
-              tapping
-                  ? 'Держите пульс'
-                  : interval && widget.stage == 2
-                      ? 'Какая терция звучит?'
-                      : task.prompt,
-              style: Theme.of(context).textTheme.headlineSmall,
-              textAlign: TextAlign.center,
-            )),
+        SizedBox(
+            height: reading && compact
+                ? 4
+                : compact
+                    ? 22
+                    : 44),
+        if (!reading || !short)
+          Padding(
+              padding: practiceInset,
+              child: Text(
+                tapping
+                    ? 'Держите пульс'
+                    : interval && widget.stage == 2
+                        ? 'Какая терция звучит?'
+                        : task.prompt,
+                style: Theme.of(context).textTheme.headlineSmall,
+                textAlign: TextAlign.center,
+              )),
         if (hint != null) ...[
           const SizedBox(height: 10),
           Padding(
               padding: practiceInset,
               child: Text(hint, textAlign: TextAlign.center)),
         ],
-        SizedBox(height: compact ? 16 : 30),
+        SizedBox(
+            height: reading && compact
+                ? 4
+                : compact
+                    ? 16
+                    : 30),
         if (reading)
           ReadingStaff(
+              compact: compact || _speed,
               midi: task.soundedMidi.single,
               bass: task.visible?.startsWith('Басовый') ?? false)
         else if (tapping) ...[
@@ -587,45 +626,22 @@ class _StageRunScreenState extends State<StageRunScreen> {
         ] else if (task.audio != null)
           SoundReplayButton(remaining: _replays, onPressed: _replay)
         else if (task.input == StageInput.sequence)
-          WaveField(
-              height: compact ? 147 : 194,
-              child: Padding(
-                padding: practiceInset,
-                child: Wrap(
-                  alignment: WrapAlignment.center,
-                  spacing: 9,
-                  runSpacing: 8,
-                  children: [
-                    for (var i = 0; i < task.sequenceLength; i++)
-                      Container(
-                        constraints: BoxConstraints(
-                            minWidth: task.sequenceLength <= 3 ? 68 : 32),
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 18),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(18),
-                          color: i < _picks.length
-                              ? const Color(0xFF403566)
-                              : AppColors.surface,
-                          border: Border.all(
-                              color: i < _picks.length
-                                  ? AppColors.primary
-                                  : AppColors.border),
-                        ),
-                        child: Text(i < _picks.length ? _picks[i] : '·',
-                            textAlign: TextAlign.center,
-                            style: Theme.of(context).textTheme.titleMedium),
-                      ),
-                  ],
-                ),
-              ))
+          _SequenceSlots(task: task, picks: _picks)
         else
           const WaveField(height: 145),
-        SizedBox(height: compact ? 24 : 56),
+        SizedBox(
+            height: reading && compact
+                ? 8
+                : compact
+                    ? 24
+                    : 56),
         if (task.input == StageInput.choice)
           Padding(
               padding: practiceInset,
-              child: AnswerGrid(options: task.choices, onPick: _grade)),
+              child: AnswerGrid(
+                  options: task.choices,
+                  onPick: _grade,
+                  compact: reading && compact)),
         if (task.input == StageInput.sequence)
           Padding(
               padding: practiceInset,
@@ -669,5 +685,57 @@ class _StageRunScreenState extends State<StageRunScreen> {
               ])),
       ],
     );
+  }
+}
+
+/// Reserve each position before the first tap, including the widest answer.
+class _SequenceSlots extends StatelessWidget {
+  const _SequenceSlots({required this.task, required this.picks});
+  final StageTask task;
+  final List<String> picks;
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(builder: (context, box) {
+      final long = task.sequenceLength > 3;
+      final horizontal = long && box.maxWidth < 360 ? 12.0 : 24.0;
+      const gap = 6.0;
+      final available = box.maxWidth - horizontal * 2;
+      final count = long && available < task.sequenceLength * 86
+          ? (task.sequenceLength / 2).ceil()
+          : task.sequenceLength;
+      final width = ((available - gap * (count - 1)) / count).clamp(1.0, 104.0);
+      return WaveField(
+          height: long ? 136 : 116,
+          child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: horizontal),
+              child: Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: gap,
+                  runSpacing: 8,
+                  children: [
+                    for (var i = 0; i < task.sequenceLength; i++)
+                      Container(
+                          key: ValueKey('slot-$i'),
+                          width: width,
+                          height: 54,
+                          padding: const EdgeInsets.symmetric(horizontal: 5),
+                          decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(16),
+                              color: i < picks.length
+                                  ? const Color(0xFF403566)
+                                  : AppColors.surface,
+                              border: Border.all(
+                                  color: i < picks.length
+                                      ? AppColors.primary
+                                      : AppColors.border)),
+                          child: Center(
+                              child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(i < picks.length ? picks[i] : '·',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleMedium)))),
+                  ])));
+    });
   }
 }

@@ -89,6 +89,7 @@ class VirtualPianoWidget extends StatelessWidget {
                         child: _KeyFace(
                       pianoKey: key,
                       showLabels: showLabels,
+                      compact: whiteWidth < 34,
                       active: samePitch(key.note, activeNote ?? ''),
                       onTap: () => onTap(key.note),
                     )),
@@ -103,6 +104,7 @@ class VirtualPianoWidget extends StatelessWidget {
                   child: _KeyFace(
                     pianoKey: key,
                     showLabels: showLabels,
+                    compact: whiteWidth < 34,
                     active: samePitch(key.note, activeNote ?? ''),
                     onTap: () => onTap(key.note),
                   ),
@@ -118,12 +120,14 @@ class VirtualPianoWidget extends StatelessWidget {
 class _KeyFace extends StatelessWidget {
   const _KeyFace({
     required this.pianoKey,
+    required this.compact,
     required this.showLabels,
     required this.active,
     required this.onTap,
   });
 
   final PianoKey pianoKey;
+  final bool compact;
   final bool showLabels;
   final bool active;
   final VoidCallback onTap;
@@ -167,14 +171,16 @@ class _KeyFace extends StatelessWidget {
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
                       child: Text(
-                        '${SolfegeNotes.display(shortName(pianoKey.note))}\n${pianoKey.note}',
+                        compact && black
+                            ? '${pianoKey.note[0]}\n${pianoKey.note[1] == 'b' ? '♭' : '♯'}'
+                            : '${SolfegeNotes.display(shortName(pianoKey.note))}\n${pianoKey.note}',
                         semanticsLabel: keyCaption(pianoKey.note),
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           color:
                               black && !active ? Colors.white : Colors.black87,
                           fontWeight: FontWeight.w600,
-                          fontSize: black ? 10 : 11,
+                          fontSize: black && compact ? 12 : 11,
                           height: 1.3,
                         ),
                       ),

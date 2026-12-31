@@ -4,6 +4,7 @@ import '../../curriculum/models/practice_set.dart';
 import '../trainers/error_queue.dart';
 import '../trainers/stage_catalog.dart';
 import 'attempt.dart';
+import 'progress_store.dart' show ProgressBook;
 
 /// Шаг `interval_days`: ошибка назад, успешный перенос вперёд.
 class ReviewStep {
@@ -167,11 +168,17 @@ LessonGate lessonGate({
   required CurriculumCatalog catalog,
   required bool Function(String competencyId) isMastered,
   bool Function(String competencyId)? needsReview,
+  bool alreadyStarted = false,
 }) {
   if (!isLessonOpen(lesson: lesson, catalog: catalog, isMastered: isMastered)) {
     return LessonGate.locked;
   }
-  if (needsReview == null) return LessonGate.open;
+  if (needsReview == null ||
+      alreadyStarted ||
+      isMastered(lesson.primaryCompetency) ||
+      needsReview(lesson.primaryCompetency)) {
+    return LessonGate.open;
+  }
   final waiting = catalog.competencies
       .where((competency) =>
           competency.skillTrack == lesson.skillTrack &&
@@ -260,4 +267,36 @@ bool canOpenPractice({
   return inPracticeRelease(set) &&
       (set.id == 'PR-03' ||
           isTrainerOpen(set: set, catalog: catalog, isMastered: isMastered));
+}
+
+/// A correct last answer can close an error tag before the skill recovers.
+List<String> repairTopics(CurriculumCatalog catalog, ProgressBook book,
+    {String? track}) {
+  final tags = ErrorQueue.openTags(book.attempts)
+      .where((tag) =>
+          isReleasedTask(catalog, tag) &&
+          (track == null || ErrorQueue.trackOf(catalog, tag) == track))
+      .toSet();
+  for (final entry in book.competencies.entries) {
+    if (entry.value.status != CompetencyStatus.needsReview) continue;
+    final skill = entry.key;
+    final lesson = catalog.lessons
+        .where((l) => l.mvpStatus.isMvp && l.primaryCompetency == skill)
+        .firstOrNull;
+    if (lesson != null) {
+      if (track == null || lesson.skillTrack == track) tags.add(lesson.id);
+      continue;
+    }
+    for (final set in catalog.practiceSets) {
+      if (!isReleasedTask(catalog, set.id)) continue;
+      if (set.stages
+          .any((s) => _inRelease(set, s) && s.competencyIds.contains(skill))) {
+        if (track == null || catalog.competency(skill).skillTrack == track) {
+          tags.add(set.id);
+        }
+        break;
+      }
+    }
+  }
+  return tags.toList();
 }

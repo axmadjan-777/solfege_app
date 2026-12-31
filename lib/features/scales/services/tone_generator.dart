@@ -18,6 +18,7 @@ abstract final class ToneGenerator {
   /// не становился громче одиночной ноты.
   static Uint8List wavFromChord(
     List<int> midi, {
+    bool sustained = false,
     int durationMs = 420,
     double volume = 0.35,
   }) {
@@ -26,7 +27,8 @@ abstract final class ToneGenerator {
     ];
     final voiceVolume =
         frequencies.isEmpty ? volume : volume / frequencies.length;
-    return _generateWav(frequencies, durationMs, voiceVolume);
+    return _generateWav(frequencies, durationMs, voiceVolume,
+        sustained: sustained);
   }
 
   /// Непериодический пример без определённой высоты для сравнения с нотой.
@@ -41,15 +43,22 @@ abstract final class ToneGenerator {
     int durationMs,
     double volume, {
     double Function()? noise,
+    bool sustained = false,
   }) {
     final sampleCount = (sampleRate * durationMs / 1000).round();
     final pcm = ByteData(sampleCount * 2);
     for (var i = 0; i < sampleCount; i++) {
       final t = i / sampleRate;
-      final envelope = min(1.0, i / 800) * max(0.0, 1 - (i / sampleCount));
+      final envelope = sustained
+          ? min(1.0, i / 2600) * min(1.0, (sampleCount - i - 1) / 4500)
+          : min(1.0, i / 800) * max(0.0, 1 - (i / sampleCount));
       var sample = (noise?.call() ?? 0) * volume * envelope;
       for (final frequency in frequencies) {
-        sample += sin(2 * pi * frequency * t) * volume * envelope;
+        final phase = 2 * pi * frequency * t;
+        final value = sustained
+            ? .72 * sin(phase) + .2 * sin(2 * phase) + .08 * sin(3 * phase)
+            : sin(phase);
+        sample += value * volume * envelope;
       }
       final intSample = (sample * 32767).round().clamp(-32768, 32767);
       pcm.setInt16(i * 2, intSample, Endian.little);

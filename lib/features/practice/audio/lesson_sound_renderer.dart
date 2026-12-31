@@ -28,9 +28,14 @@ abstract final class LessonSoundRenderer {
           NoteEvent(:final midi, :final volume, :final durationMs) =>
             ToneGenerator.wavFromMidi(midi,
                 volume: volume, durationMs: durationMs),
-          ChordEvent(:final midi, :final volume, :final durationMs) =>
+          ChordEvent(
+            :final midi,
+            :final volume,
+            :final durationMs,
+            :final sustained
+          ) =>
             ToneGenerator.wavFromChord(midi,
-                volume: volume, durationMs: durationMs),
+                volume: volume, durationMs: durationMs, sustained: sustained),
           _ => throw StateError('Unknown audio event'),
         };
         final data = Uint8List.sublistView(wav, 44);

@@ -6,6 +6,7 @@ import 'package:solfege_app/features/curriculum/data/curriculum_asset_source.dar
 import 'package:solfege_app/features/curriculum/data/curriculum_catalog.dart';
 import 'package:solfege_app/features/practice/progress/account_progress_store.dart';
 import 'package:solfege_app/features/practice/progress/clock.dart';
+import 'package:solfege_app/features/practice/progress/practice_progress_binding.dart';
 import 'package:solfege_app/features/practice/progress/practice_book_sync.dart';
 import 'package:solfege_app/features/practice/progress/progress_store.dart';
 
@@ -190,5 +191,42 @@ void main() {
     await a.waitForSync();
     expect(answers(a), [true, false]);
     expect(a.book.passedStages, isEmpty);
+  });
+
+  test('Damaged data is retained and only an owned cloud book can replace it',
+      () async {
+    final key = AccountProgressStore.keyFor('A');
+    const damaged = DamagedProgress('{');
+    await preferences.setString(key, damaged.raw);
+    await expectLater(open('A'), throwsA(isA<DamagedProgress>()));
+    Future<void> restore() => recoverDamagedProgress(
+        userId: 'A',
+        damaged: damaged,
+        isCurrent: () => active == 'A',
+        remote: server);
+    await expectLater(restore(), throwsStateError);
+    expect(preferences.getString(key), damaged.raw);
+    server.books['A'] =
+        RemotePracticeBook(book: ProgressBook.empty(userId: 'B'), revision: 1);
+    await expectLater(restore(), throwsStateError);
+    server.books['A'] = RemotePracticeBook(
+        book: ProgressBook.empty(userId: 'A').copyWith(passedStages: {
+          'PR-03': [1]
+        }),
+        revision: 4);
+    active = 'B';
+    await expectLater(restore(), throwsA(isA<PracticeAccountChanged>()));
+    active = 'A';
+    await restore();
+    final reopened = await open('A');
+    expect(reopened.remoteRevision, 4);
+    expect(reopened.book.passedStages['PR-03'], [1]);
+    expect(
+        preferences.getString(preferences
+            .getKeys()
+            .singleWhere((v) => v.startsWith('$key:damaged:'))),
+        damaged.raw);
+    expect(server.requests, isEmpty);
+    await expectLater(restore(), throwsA(isA<PracticeAccountChanged>()));
   });
 }

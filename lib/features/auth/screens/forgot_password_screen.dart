@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../services/auth_service.dart';
 import '../widgets/auth_layout.dart';
@@ -26,6 +25,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   late final TextEditingController _emailController =
       TextEditingController(text: widget.initialEmail);
   bool _isLoading = false;
+  String? _error;
 
   @override
   void dispose() {
@@ -34,9 +34,12 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   }
 
   Future<void> _sendResetEmail() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (_isLoading || !_formKey.currentState!.validate()) return;
 
-    setState(() => _isLoading = true);
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
     try {
       await _authService.resetPassword(_emailController.text);
       if (!mounted) return;
@@ -48,11 +51,8 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
         ),
       );
       Navigator.of(context).pop();
-    } on AuthException catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error.message)),
-      );
+    } catch (error) {
+      if (mounted) setState(() => _error = authErrorMessage(error));
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -63,6 +63,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     return Form(
       key: _formKey,
       child: AuthLayout(
+        error: _error,
         title: 'Восстановление пароля',
         subtitle: 'Введите email, и мы отправим ссылку для сброса пароля',
         icon: Icons.mail_outline_rounded,

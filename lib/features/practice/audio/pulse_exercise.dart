@@ -7,6 +7,7 @@ class PulseExercise {
     required this.beats,
     required this.toleranceMs,
     this.silent = false,
+    this.silentFrom,
     this.tapEighths,
   })  : assert(bpm > 0),
         assert(beats > 0),
@@ -16,6 +17,9 @@ class PulseExercise {
   final int beats;
   final int toleranceMs;
   final bool silent;
+  final int? silentFrom;
+  bool isSilent(int beat) =>
+      beat >= 0 && (silent || (silentFrom != null && beat >= silentFrom!));
 
   /// Позиции ожидаемых касаний в восьмых от начала такта после отсчёта.
   /// Без рисунка ожидается по одному касанию на каждую долю.
@@ -34,7 +38,7 @@ class PulseExercise {
     const click = SoundEvent(SoundKind.click, durationMs: 65);
     return AudioSequence([
       for (var i = -countIn; i < beats; i++)
-        if (silent && i >= 0)
+        if (isSilent(i))
           RestEvent(beatMs(i + 1) - beatMs(i))
         else ...[
           click,

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/onboarding_data.dart';
 import '../services/auth_service.dart';
@@ -32,6 +31,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   late final TextEditingController _confirmPasswordController =
       TextEditingController();
   bool _isLoading = false;
+  String? _error;
 
   @override
   void dispose() {
@@ -42,9 +42,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
   }
 
   Future<void> _register() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (_isLoading || !_formKey.currentState!.validate()) return;
 
-    setState(() => _isLoading = true);
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
     try {
       final response = await _authService.signUpWithEmail(
         email: _emailController.text,
@@ -57,13 +60,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
       if (response.session == null) {
         final navigator = Navigator.of(context);
         final email = _emailController.text.trim();
-        final data = widget.onboardingData;
         navigator.pushAndRemoveUntil(
           authRoute(
             context,
             (_) => EmailVerificationPendingScreen(
               email: email,
-              onboardingData: data,
               authService: _authService,
               onConfirmed: () => navigator.popUntil((route) => route.isFirst),
             ),
@@ -77,11 +78,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Аккаунт создан. Добро пожаловать!')),
       );
-    } on AuthException catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error.message)),
-      );
+    } catch (error) {
+      if (mounted) setState(() => _error = authErrorMessage(error));
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -92,6 +90,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     return Form(
       key: _formKey,
       child: AuthLayout(
+        error: _error,
         title: 'Создать аккаунт',
         subtitle: 'Сохраняйте прогресс между занятиями',
         content: Column(

@@ -23,7 +23,10 @@ class WelcomeScreen extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                const Icon(Icons.graphic_eq_rounded, size: 27),
+                ClipRRect(
+                    borderRadius: BorderRadius.circular(9),
+                    child: Image.asset('assets/app_icon.png',
+                        width: 34, height: 34, excludeFromSemantics: true)),
                 const SizedBox(width: 8),
                 Flexible(child: Text('Сольфеджио', style: theme.titleLarge)),
               ],

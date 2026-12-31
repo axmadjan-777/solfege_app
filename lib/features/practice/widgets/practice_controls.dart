@@ -8,7 +8,12 @@ import '../../scales/utils/treble_staff_layout.dart';
 import '../trainers/note_reading.dart';
 
 class AnswerGrid extends StatelessWidget {
-  const AnswerGrid({super.key, required this.options, required this.onPick});
+  const AnswerGrid(
+      {super.key,
+      required this.options,
+      required this.onPick,
+      this.compact = false});
+  final bool compact;
   final List<String> options;
   final ValueChanged<String> onPick;
 
@@ -30,9 +35,11 @@ class AnswerGrid extends StatelessWidget {
             : long
                 ? 260
                 : 127);
-        final count = duo && !long
-            ? 2
-            : (box.maxWidth / minWidth).floor().clamp(1, options.length);
+        final count = compact && short
+            ? (box.maxWidth >= 480 ? options.length : 4)
+            : duo && !long
+                ? 2
+                : (box.maxWidth / minWidth).floor().clamp(1, options.length);
         final gap = short && !duo ? 8.0 : 12.0;
         final width = (box.maxWidth - gap * (count - 1)) / count;
         return Wrap(
@@ -47,11 +54,13 @@ class AnswerGrid extends StatelessWidget {
                   style: FilledButton.styleFrom(
                     minimumSize: Size(
                         0,
-                        duo
-                            ? 106
-                            : short
-                                ? 72
-                                : 62),
+                        compact
+                            ? 52
+                            : duo
+                                ? 106
+                                : short
+                                    ? 72
+                                    : 62),
                     backgroundColor: AppColors.surface,
                     foregroundColor: AppColors.textPrimary,
                     padding: EdgeInsets.symmetric(
@@ -62,11 +71,18 @@ class AnswerGrid extends StatelessWidget {
                   ),
                   onPressed: () => onPick(option),
                   child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    Text(option,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                            fontSize: duo ? 20 : 17,
-                            fontWeight: FontWeight.w600)),
+                    if (compact)
+                      FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(option,
+                              style: const TextStyle(
+                                  fontSize: 17, fontWeight: FontWeight.w600)))
+                    else
+                      Text(option,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                              fontSize: duo ? 20 : 17,
+                              fontWeight: FontWeight.w600)),
                     if (duo && _details.containsKey(option)) ...[
                       const SizedBox(height: 6),
                       Text(_details[option]!,
@@ -170,11 +186,13 @@ class PracticePiano extends StatelessWidget {
       required this.onKey,
       this.start = 60,
       this.highest = 71,
+      this.keyLabels,
       this.color = AppColors.primary});
   final List<int> selected;
   final ValueChanged<int> onKey;
   final int start;
   final int highest;
+  final Map<int, String>? keyLabels;
   final Color color;
   bool _white(int midi) => SolfegeNotes.naturalPitchClasses.contains(midi % 12);
 
@@ -216,7 +234,7 @@ class PracticePiano extends StatelessWidget {
         : white
             ? const Color(0xFFF9F8FF)
             : const Color(0xFF181825);
-    final label = SolfegeNotes.fromMidi(m, useFlats: false);
+    final label = keyLabels?[m] ?? SolfegeNotes.fromMidi(m, useFlats: false);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 1),
       child: Material(
@@ -252,7 +270,12 @@ class PracticePiano extends StatelessWidget {
 }
 
 class ReadingStaff extends StatelessWidget {
-  const ReadingStaff({super.key, required this.midi, required this.bass});
+  const ReadingStaff(
+      {super.key,
+      required this.midi,
+      required this.bass,
+      this.compact = false});
+  final bool compact;
   final int midi;
   final bool bass;
 
@@ -262,17 +285,38 @@ class ReadingStaff extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 20),
             child: CustomPaint(
                 size: const Size(double.infinity, 150),
-                painter: _Staff(midi, bass))),
-        const WaveField(height: 90),
-        Text(bass ? 'Басовый ключ' : 'Скрипичный ключ',
-            style:
-                const TextStyle(color: AppColors.primary, letterSpacing: 1.1)),
+                painter: _Staff([midi], bass))),
+        if (!compact) const WaveField(height: 90),
+        if (!compact || MediaQuery.sizeOf(context).height >= 470)
+          Text(bass ? 'Басовый ключ' : 'Скрипичный ключ',
+              style: const TextStyle(
+                  color: AppColors.primary, letterSpacing: 1.1)),
       ]);
 }
 
+class ExerciseStaff extends StatelessWidget {
+  const ExerciseStaff(
+      {super.key, required this.notes, this.bass = false, this.active});
+  final List<int> notes;
+  final bool bass;
+  final int? active;
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
+        final perLine = ((box.maxWidth - 64) / 25).floor().clamp(1, 12);
+        return Column(children: [
+          for (int start = 0; start < notes.length; start += perLine)
+            CustomPaint(
+                size: Size(box.maxWidth, 144),
+                painter: _Staff(notes.skip(start).take(perLine).toList(), bass,
+                    active: active == null ? null : active! - start)),
+        ]);
+      });
+}
+
 class _Staff extends CustomPainter {
-  const _Staff(this.midi, this.bass);
-  final int midi;
+  const _Staff(this.notes, this.bass, {this.active});
+  final List<int> notes;
+  final int? active;
   final bool bass;
   @override
   void paint(Canvas canvas, Size size) {
@@ -294,24 +338,30 @@ class _Staff extends CustomPainter {
     } else {
       StaffPaintHelpers.drawTrebleClef(canvas, c);
     }
-    final y = bass
-        ? c.topPadding + c.lineGap * (1 - NoteReading.bassStepsFromF3(midi) / 2)
-        : TrebleStaffLayout.yForMidi(midi,
-            topPadding: c.topPadding, lineGap: c.lineGap);
-    final x = size.width * .55;
-    StaffPaintHelpers.drawLedgerLines(canvas, x, y, c);
-    final paint = Paint()
-      ..color = AppColors.primary
-      ..strokeWidth = 2;
-    final side = y > c.topPadding + 2 * c.lineGap ? 1 : -1;
-    final start = Offset(x + 7 * side, y);
-    canvas.drawLine(start, start + Offset(0, -39.0 * side), paint);
-    canvas.translate(x, y);
-    canvas.rotate(-.27);
-    canvas.drawOval(
-        Rect.fromCenter(center: Offset.zero, width: 17, height: 12), paint);
+    for (final (index, midi) in notes.indexed) {
+      final y = bass
+          ? c.topPadding +
+              c.lineGap * (1 - NoteReading.bassStepsFromF3(midi) / 2)
+          : TrebleStaffLayout.yForMidi(midi,
+              topPadding: c.topPadding, lineGap: c.lineGap);
+      final x = 55 + (size.width - 65) * (index + .5) / notes.length;
+      StaffPaintHelpers.drawLedgerLines(canvas, x, y, c);
+      final paint = Paint()
+        ..color = active == index ? AppColors.success : AppColors.primary
+        ..strokeWidth = 2;
+      final side = y > c.topPadding + 2 * c.lineGap ? 1 : -1;
+      final start = Offset(x + 7 * side, y);
+      canvas.drawLine(start, start + Offset(0, -39.0 * side), paint);
+      canvas.save();
+      canvas.translate(x, y);
+      canvas.rotate(-.27);
+      canvas.drawOval(
+          Rect.fromCenter(center: Offset.zero, width: 17, height: 12), paint);
+      canvas.restore();
+    }
   }
 
   @override
-  bool shouldRepaint(_Staff old) => old.midi != midi || old.bass != bass;
+  bool shouldRepaint(_Staff old) =>
+      old.notes != notes || old.bass != bass || old.active != active;
 }

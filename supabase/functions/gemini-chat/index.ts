@@ -35,8 +35,8 @@ function getSupabasePublishableKey(): string | null {
       const keys = JSON.parse(rawKeys);
       const parsed = clientSafeKey(keys?.default);
       if (parsed) return parsed;
-    } catch (error) {
-      console.error("Invalid SUPABASE_PUBLISHABLE_KEYS", error);
+    } catch {
+      console.error("Invalid SUPABASE_PUBLISHABLE_KEYS");
     }
   }
   return clientSafeKey(Deno.env.get("SUPABASE_ANON_KEY"));
@@ -60,8 +60,8 @@ async function isAuthenticated(request: Request): Promise<boolean> {
       },
     });
     return response.ok;
-  } catch (error) {
-    console.error("Supabase Auth validation failed", error);
+  } catch {
+    console.error("Supabase Auth validation failed");
     return false;
   }
 }
@@ -152,10 +152,8 @@ Deno.serve(async (request) => {
     });
 
     if (!geminiResponse.ok) {
-      const errorBody = await geminiResponse.text();
-      console.error(
-        `Gemini request failed (${geminiResponse.status}): ${errorBody}`,
-      );
+      await geminiResponse.body?.cancel();
+      console.error("Gemini request failed", geminiResponse.status);
       const status = geminiResponse.status === 429 ? 429 : 502;
       return jsonResponse(
         {
@@ -178,12 +176,12 @@ Deno.serve(async (request) => {
       : "";
 
     if (!answer) {
-      console.error("Gemini returned no text candidate", data);
+      console.error("Gemini returned no text candidate");
       return jsonResponse({ error: "Gemini не вернул текст ответа." }, 502);
     }
     return jsonResponse({ answer, model });
-  } catch (error) {
-    console.error("Gemini Edge Function failed", error);
+  } catch {
+    console.error("Gemini Edge Function failed");
     return jsonResponse({ error: "Gemini временно недоступен." }, 502);
   }
 });

@@ -148,6 +148,14 @@ Widget openPractice({
   ProgressStore? progress,
   Clock? clock,
 }) {
+  if (setId == 'PR-15' || setId == 'PR-16') {
+    return practiceSetScreen(
+        setId: setId,
+        player: player,
+        catalog: catalog,
+        progress: progress,
+        clock: clock);
+  }
   if (!stageSessionSetIds.contains(setId)) {
     if (progress == null) {
       return practiceSetScreen(

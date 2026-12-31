@@ -3,13 +3,14 @@ import '../models/gender.dart';
 import '../models/onboarding_data.dart';
 import '../models/onboarding_metadata.dart';
 import '../models/user_profile.dart';
-import 'pending_registration_store.dart';
+
+class IncompleteProfile implements Exception {
+  const IncompleteProfile(this.data);
+  final OnboardingData data;
+}
 
 class ProfileService {
-  const ProfileService({PendingRegistrationStore? pendingStore})
-      : _pendingStore = pendingStore ?? const PendingRegistrationStore();
-
-  final PendingRegistrationStore _pendingStore;
+  const ProfileService();
 
   Future<UserProfile?> getCurrentProfile() async {
     final user = SupabaseClientProvider.client.auth.currentUser;
@@ -62,47 +63,17 @@ class ProfileService {
     return UserProfile.fromJson(data);
   }
 
-  Future<UserProfile> ensureCurrentUserProfile({
-    OnboardingData? onboardingData,
-    String? authUserId,
-  }) async {
+  Future<UserProfile> ensureCurrentUserProfile() async {
     final user = SupabaseClientProvider.client.auth.currentUser;
-    if (user == null) {
-      throw StateError('Пользователь не авторизован');
-    }
-    if (authUserId != null && user.id != authUserId) {
-      throw StateError('Auth user id не совпадает с текущей сессией');
-    }
-
+    if (user == null) throw StateError('Пользователь не авторизован');
     final existing = await getCurrentProfile();
-    if (existing != null && existing.isComplete) {
-      return existing;
-    }
-
-    final pending = await _pendingStore.getPendingOnboarding();
-    final fromMetadata =
-        OnboardingMetadata.fromUserMetadata(user.userMetadata);
-
-    final resolved = OnboardingMetadata.merge(
-      primary: onboardingData,
-      fallback: pending ?? fromMetadata,
+    if (existing != null && existing.isComplete) return existing;
+    final data = OnboardingMetadata.merge(
+      fallback: OnboardingMetadata.fromUserMetadata(user.userMetadata),
       profile: existing,
     );
-
-    if (!resolved.isComplete) {
-      throw StateError('Onboarding data is incomplete');
-    }
-
-    final hadPending = await _pendingStore.hasPendingRegistration();
-    final profile = await upsertProfile(
-      onboardingData: resolved,
-      authUserId: authUserId ?? user.id,
-    );
-    if (hadPending) {
-      await _pendingStore.markShowVerifiedSuccess(user.id);
-    }
-    await _pendingStore.clearPending();
-    return profile;
+    if (!data.isComplete) throw IncompleteProfile(data);
+    return upsertProfile(onboardingData: data, authUserId: user.id);
   }
 
   Future<UserProfile> updateEditableFields({
@@ -134,36 +105,5 @@ class ProfileService {
         .single();
 
     return UserProfile.fromJson(data);
-  }
-
-  Future<bool> isOnboardingComplete() async {
-    final profile = await getCurrentProfile();
-    return profile?.isComplete ?? false;
-  }
-
-  Future<UserProfile> updateProfile({
-    required OnboardingData onboardingData,
-    bool onboardingCompleted = true,
-  }) {
-    return upsertProfile(
-      onboardingData: onboardingData,
-      onboardingCompleted: onboardingCompleted,
-    );
-  }
-
-  OnboardingData incompleteOnboardingData({
-    UserProfile? profile,
-    OnboardingData? pending,
-  }) {
-    final user = SupabaseClientProvider.client.auth.currentUser;
-    final fromMetadata = user == null
-        ? null
-        : OnboardingMetadata.fromUserMetadata(user.userMetadata);
-
-    return OnboardingMetadata.merge(
-      primary: pending,
-      fallback: fromMetadata,
-      profile: profile,
-    );
   }
 }

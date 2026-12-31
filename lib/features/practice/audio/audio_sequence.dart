@@ -10,11 +10,20 @@ sealed class AudioEvent {
 }
 
 enum SoundKind {
-  piano, clap, shaker, voice, flute, tableKnock, guitar, electricPiano, click,
+  piano,
+  clap,
+  shaker,
+  voice,
+  flute,
+  tableKnock,
+  guitar,
+  electricPiano,
+  click,
 }
 
 class SoundEvent extends AudioEvent {
-  const SoundEvent(this.kind, {
+  const SoundEvent(
+    this.kind, {
     this.midi = 60,
     this.durationMs = 720,
     this.volume = practiceAudioVolume,
@@ -28,7 +37,12 @@ class SoundEvent extends AudioEvent {
 }
 
 class ChordEvent extends AudioEvent {
-  const ChordEvent(this.midi, {this.durationMs = 700, this.volume = practiceAudioVolume});
+  const ChordEvent(this.midi,
+      {this.durationMs = 700,
+      this.volume = practiceAudioVolume,
+      this.sustained = false});
+
+  final bool sustained;
 
   final List<int> midi;
   @override
@@ -37,7 +51,8 @@ class ChordEvent extends AudioEvent {
 }
 
 class NoteEvent extends AudioEvent {
-  const NoteEvent(this.midi, {this.durationMs = 1000, this.volume = practiceAudioVolume});
+  const NoteEvent(this.midi,
+      {this.durationMs = 1000, this.volume = practiceAudioVolume});
 
   final int midi;
   @override
@@ -79,7 +94,8 @@ class TonalPrompt {
   }
 
   /// Повторная ошибка: верно → ответ → верно, одна громкость.
-  static AudioSequence comparative({required int correctMidi, required int chosenMidi}) {
+  static AudioSequence comparative(
+      {required int correctMidi, required int chosenMidi}) {
     return AudioSequence([
       NoteEvent(correctMidi),
       NoteEvent(chosenMidi),

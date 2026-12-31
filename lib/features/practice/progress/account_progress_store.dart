@@ -9,6 +9,11 @@ import 'clock.dart';
 import 'practice_book_sync.dart';
 import 'progress_store.dart';
 
+class DamagedProgress implements Exception {
+  const DamagedProgress(this.raw);
+  final String raw;
+}
+
 enum AccountSyncState {
   local,
   syncing,
@@ -44,14 +49,25 @@ class AccountProgressStore extends ChangeNotifier implements ProgressStore {
     final raw = preferences.getString(storageKey);
     ProgressBook? initial;
     if (raw != null) {
-      final envelope = jsonDecode(raw) as Map<String, dynamic>;
-      initial = ProgressBook.fromJson(
-          Map<String, dynamic>.from(envelope['book'] as Map));
+      late final Map<String, dynamic> envelope;
+      try {
+        envelope = jsonDecode(raw) as Map<String, dynamic>;
+        initial = ProgressBook.fromJson(
+            Map<String, dynamic>.from(envelope['book'] as Map));
+        _revision = envelope['remote_revision'] as int?;
+        _pendingWriteId = envelope['pending_write_id'] as String?;
+      } on FormatException {
+        throw DamagedProgress(raw);
+      } on TypeError {
+        throw DamagedProgress(raw);
+      } on ArgumentError {
+        throw DamagedProgress(raw);
+      } on StateError {
+        throw DamagedProgress(raw);
+      }
       if (envelope['user_id'] != userId || initial.userId != userId) {
         throw StateError('Stored progress belongs to a different account');
       }
-      _revision = envelope['remote_revision'] as int?;
-      _pendingWriteId = envelope['pending_write_id'] as String?;
     }
     _memory = MemoryProgressStore(
         clock: clock, rules: rules, userId: userId, book: initial);

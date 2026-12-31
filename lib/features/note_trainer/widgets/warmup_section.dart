@@ -177,20 +177,15 @@ class _WarmupSectionState extends State<WarmupSection> {
           const Text(
               'В этом режиме результат сохранится только пока открыт профиль.'),
         const SizedBox(height: 12),
-        SizedBox(
-          height: 190 + MediaQuery.textScalerOf(context).scale(52),
-          child: _loading
-              ? const Center(child: CircularProgressIndicator())
-              : ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  itemCount: _songs.length,
-                  separatorBuilder: (_, __) => const SizedBox(width: 12),
-                  itemBuilder: (context, index) {
-                    final song = _songs[index];
-                    return _SongCard(song: song, onPressed: () => _open(song));
-                  },
-                ),
-        ),
+        if (_loading)
+          const Center(child: CircularProgressIndicator())
+        else if (_songs.isEmpty && _warning == null)
+          const Text('Мотивов пока нет.')
+        else
+          for (final (i, song) in _songs.indexed) ...[
+            if (i > 0) const SizedBox(height: 8),
+            _SongCard(song: song, onPressed: () => _open(song)),
+          ],
       ],
     );
   }
@@ -209,59 +204,42 @@ class _SongCard extends StatelessWidget {
       SongDifficulty.medium => TrainerPalette.amber,
       SongDifficulty.hard => TrainerPalette.red,
     };
-    return SizedBox(
-      width: 220,
-      child: Card(
-        key: Key('song-card-${song.id}'),
-        color: TrainerPalette.card,
-        child: Padding(
+    final details =
+        Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(song.title,
+          style: const TextStyle(
+              color: Colors.white, fontWeight: FontWeight.w700)),
+      const SizedBox(height: 3),
+      Text(song.artist, style: const TextStyle(color: TrainerPalette.muted)),
+      const SizedBox(height: 5),
+      Text(song.difficulty.label,
+          style: TextStyle(color: color, fontWeight: FontWeight.w600)),
+    ]);
+    final play = song.isCompleted
+        ? const Text('Освоено! (+50 XP)',
+            style: TextStyle(color: TrainerPalette.green))
+        : FilledButton(onPressed: onPressed, child: const Text('Сыграть'));
+    return Card(
+      key: Key('song-card-${song.id}'),
+      color: TrainerPalette.card,
+      child: Padding(
           padding: const EdgeInsets.all(12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                song.title,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(song.artist,
-                  style: const TextStyle(color: TrainerPalette.muted)),
-              const SizedBox(height: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.18),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Text(
-                  song.difficulty.label,
-                  style: TextStyle(color: color, fontWeight: FontWeight.w600),
-                ),
-              ),
-              const Spacer(),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  style: FilledButton.styleFrom(
-                    disabledForegroundColor: TrainerPalette.green,
-                    disabledBackgroundColor:
-                        TrainerPalette.green.withValues(alpha: 0.16),
-                  ),
-                  onPressed: song.isCompleted ? null : onPressed,
-                  child: Text(
-                    song.isCompleted ? 'Освоено! (+50 XP)' : 'Сыграть',
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+          child: LayoutBuilder(builder: (context, constraints) {
+            if (constraints.maxWidth <
+                MediaQuery.textScalerOf(context).scale(270)) {
+              return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [details, const SizedBox(height: 8), play]);
+            }
+            return Row(children: [
+              Expanded(child: details),
+              const SizedBox(width: 10),
+              ConstrainedBox(
+                  constraints:
+                      BoxConstraints(maxWidth: constraints.maxWidth * .45),
+                  child: play)
+            ]);
+          })),
     );
   }
 }

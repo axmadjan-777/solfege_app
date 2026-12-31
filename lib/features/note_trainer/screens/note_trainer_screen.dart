@@ -121,7 +121,7 @@ class _NoteTrainerScreenState extends State<NoteTrainerScreen> {
           ],
           _StaffCard(
             notes: notes,
-            positions: song?.notePositions ?? const [],
+            showLabels: _showLabels,
             activeIndex: _controller.phase == TrainerPhase.listening
                 ? _controller.highlightIndex
                 : _controller.currentNoteIndex,
@@ -131,12 +131,17 @@ class _NoteTrainerScreenState extends State<NoteTrainerScreen> {
           Row(children: [
             const SizedBox(width: 44),
             Expanded(
-                child: Text(active == null ? '—' : currentNoteLabel(active),
+                child: Text(
+                    !_showLabels
+                        ? 'По нотам'
+                        : active == null
+                            ? '—'
+                            : currentNoteLabel(active),
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.titleLarge)),
             IconButton(
               key: const Key('piano-eye'),
-              tooltip: 'Подсказка',
+              tooltip: _showLabels ? 'Скрыть подсказки' : 'Показать подсказки',
               onPressed: () => setState(() => _showLabels = !_showLabels),
               icon: Icon(
                 _showLabels
@@ -147,7 +152,7 @@ class _NoteTrainerScreenState extends State<NoteTrainerScreen> {
           ]),
           VirtualPianoWidget(
             showLabels: _showLabels,
-            activeNote: active,
+            activeNote: _showLabels ? active : null,
             onTap: (note) => _controller.onKeyTap(note),
           ),
           const SizedBox(height: 12),
@@ -204,13 +209,13 @@ class _NoteTrainerScreenState extends State<NoteTrainerScreen> {
 class _StaffCard extends StatelessWidget {
   const _StaffCard({
     required this.notes,
-    required this.positions,
+    required this.showLabels,
     required this.activeIndex,
     required this.solvedCount,
   });
 
   final List<String> notes;
-  final List<int> positions;
+  final bool showLabels;
   final int activeIndex;
   final int solvedCount;
 
@@ -223,11 +228,12 @@ class _StaffCard extends StatelessWidget {
       const SizedBox(height: 8),
       SheetMusicWidget(
         notes: notes,
-        positions: positions,
+        showLabels: showLabels,
         activeIndex: activeIndex,
         solvedCount: solvedCount,
       ),
-      const WaveField(height: 68, intensity: .82),
+      if (MediaQuery.sizeOf(context).height > 650)
+        const WaveField(height: 56, intensity: .82),
     ]);
   }
 }

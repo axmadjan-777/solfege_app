@@ -8,10 +8,12 @@ import 'onboarding_age_screen.dart';
 class OnboardingNameScreen extends StatefulWidget {
   const OnboardingNameScreen({
     super.key,
+    this.onComplete,
     required this.onboardingData,
   });
 
   final OnboardingData onboardingData;
+  final Future<void> Function(OnboardingData)? onComplete;
 
   @override
   State<OnboardingNameScreen> createState() => _OnboardingNameScreenState();
@@ -36,6 +38,7 @@ class _OnboardingNameScreenState extends State<OnboardingNameScreen> {
       authRoute(
         context,
         (_) => OnboardingAgeScreen(
+          onComplete: widget.onComplete,
           onboardingData: widget.onboardingData.copyWith(displayName: name),
         ),
       ),

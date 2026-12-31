@@ -5,7 +5,6 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../app/main_shell_screen.dart';
 import '../models/onboarding_data.dart';
-import '../models/user_profile.dart';
 import '../services/auth_service.dart';
 import '../services/pending_registration_store.dart';
 import '../services/profile_service.dart';
@@ -25,6 +24,7 @@ enum _GateState {
   awaitingEmailConfirmation,
   emailVerifiedSuccess,
   incompleteProfile,
+  profileError,
   ready,
 }
 
@@ -65,8 +65,12 @@ class _AuthGateState extends State<AuthGate> {
   String? _readyUserId;
 
   void _observeIdentity() {
+    if (!mounted) return;
     final next = _authService.getCurrentUser()?.id;
     if (_sessionUserId.value == next) return;
+    if (_state == _GateState.incompleteProfile) {
+      Navigator.of(context).popUntil((route) => route.isFirst);
+    }
     _isPasswordRecoveryActive = false;
     _identityGeneration += 1;
     _sessionUserId.value = next;
@@ -123,6 +127,7 @@ class _AuthGateState extends State<AuthGate> {
       }
     }
 
+    if (!mounted) return;
     _observeIdentity();
     _authSubscription = _authService.authStateChanges.listen((event) {
       _observeIdentity();
@@ -145,6 +150,9 @@ class _AuthGateState extends State<AuthGate> {
   }
 
   Future<void> _enterPasswordRecovery() async {
+    if (_state == _GateState.incompleteProfile) {
+      Navigator.of(context).popUntil((route) => route.isFirst);
+    }
     _isPasswordRecoveryActive = true;
     final user = _authService.getCurrentUser();
     if (user != null) {
@@ -199,9 +207,8 @@ class _AuthGateState extends State<AuthGate> {
         await _passwordRecoveryWrite;
         await _pendingStore.clearPasswordRecoveryPending();
         _pendingEmail = await _pendingStore.getPendingEmail();
-        final pendingOnboarding = await _pendingStore.getPendingOnboarding();
         if (stale()) return;
-        _incompleteOnboarding = pendingOnboarding ?? const OnboardingData();
+        _incompleteOnboarding = const OnboardingData();
 
         final awaitingEmail =
             _pendingEmail != null && _pendingEmail!.isNotEmpty;
@@ -228,29 +235,25 @@ class _AuthGateState extends State<AuthGate> {
         return;
       }
 
-      UserProfile? profile;
       try {
-        profile = await _profileService.ensureCurrentUserProfile();
+        await _profileService.ensureCurrentUserProfile();
+      } on IncompleteProfile catch (incomplete) {
         if (stale()) return;
-      } on StateError {
-        profile = await _profileService.getCurrentProfile();
-        _incompleteOnboarding = _profileService.incompleteOnboardingData(
-          profile: profile,
-          pending: await _pendingStore.getPendingOnboarding(),
-        );
-        if (stale()) return;
+        _incompleteOnboarding = incomplete.data;
         setState(() => _state = _GateState.incompleteProfile);
         return;
       }
-
-      if (!profile.isComplete) {
-        _incompleteOnboarding = _profileService.incompleteOnboardingData(
-          profile: profile,
-        );
-        setState(() => _state = _GateState.incompleteProfile);
-        return;
+      if (stale()) return;
+      final pending = await _pendingStore.getPendingEmail();
+      if (stale()) return;
+      if (pending != null) {
+        if (user.emailConfirmedAt != null &&
+            pending.trim().toLowerCase() == user.email?.trim().toLowerCase()) {
+          await _pendingStore.markShowVerifiedSuccess(user.id);
+        }
+        if (stale()) return;
+        await _pendingStore.clearPending();
       }
-
       final hasShown = await _pendingStore.hasShownVerifiedSuccess(user.id);
       final shouldShow = await _pendingStore.shouldShowVerifiedSuccess(user.id);
       if (stale()) return;
@@ -262,6 +265,8 @@ class _AuthGateState extends State<AuthGate> {
 
       _readyUserId = user.id;
       setState(() => _state = _GateState.ready);
+    } catch (_) {
+      if (!stale()) setState(() => _state = _GateState.profileError);
     } finally {
       _isResolving = false;
       if (mounted && _isPasswordRecoveryActive) {
@@ -290,6 +295,38 @@ class _AuthGateState extends State<AuthGate> {
     await _resolveState();
   }
 
+  Future<void> _signOut() async {
+    try {
+      await _authService.signOut();
+    } catch (error) {
+      if (mounted) _showSnackAfterBuild(authErrorMessage(error));
+    }
+  }
+
+  Widget _completeProfileScreen() {
+    final owner = _sessionUserId.value!;
+    final generation = _identityGeneration;
+    bool active() =>
+        mounted &&
+        generation == _identityGeneration &&
+        _authService.getCurrentUser()?.id == owner &&
+        _state == _GateState.incompleteProfile &&
+        !_isPasswordRecoveryActive;
+    return OnboardingNameScreen(
+      key: ValueKey(owner),
+      onboardingData: _incompleteOnboarding,
+      onComplete: (data) async {
+        if (!active()) return;
+        await _profileService.upsertProfile(
+            onboardingData: data, authUserId: owner);
+        if (!mounted || !active()) return;
+        Navigator.of(context).popUntil((r) => r.isFirst);
+        setState(() => _state = _GateState.loading);
+        await _resolveState();
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return switch (_state) {
@@ -316,7 +353,6 @@ class _AuthGateState extends State<AuthGate> {
       _GateState.unauthenticated => const WelcomeScreen(),
       _GateState.awaitingEmailConfirmation => EmailVerificationPendingScreen(
           email: _pendingEmail ?? '',
-          onboardingData: _incompleteOnboarding,
           authService: _authService,
           onConfirmed: _resolveState,
           initialMessage: _linkMessage,
@@ -324,13 +360,31 @@ class _AuthGateState extends State<AuthGate> {
       _GateState.emailVerifiedSuccess => EmailVerifiedSuccessScreen(
           onStart: _onEmailVerifiedStart,
         ),
-      _GateState.incompleteProfile => OnboardingNameScreen(
-          onboardingData: _incompleteOnboarding,
-        ),
+      _GateState.incompleteProfile => _completeProfileScreen(),
+      _GateState.profileError => Scaffold(
+            body: SafeArea(
+                child: Center(
+                    child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Text('Не удалось загрузить профиль. Проверьте соединение.',
+                textAlign: TextAlign.center),
+            const SizedBox(height: 18),
+            FilledButton(
+                onPressed: () {
+                  setState(() => _state = _GateState.loading);
+                  _resolveState();
+                },
+                child: const Text('Повторить')),
+            TextButton(
+                onPressed: _signOut, child: const Text('Выйти из аккаунта')),
+          ]),
+        )))),
       _GateState.ready => MainShellScreen(
           key: ValueKey(_readyUserId),
           userId: _readyUserId!,
-          sessionUserId: _sessionUserId),
+          sessionUserId: _sessionUserId,
+          onSignOut: _signOut),
     };
   }
 }
